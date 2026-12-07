@@ -101,9 +101,10 @@ function applyPose(pose: CameraPose) {
 }
 
 function update(p: number, pose?: CameraPose) {
-  const cam = pose ?? rig.camera(p);
+  const s = rig.story(p); // every beat runs on story time, the same clock as the camera
+  const cam = pose ?? rig.rawCamera(s);
   applyPose(cam);
-  applyBeats(p, cam.pos[2]);
+  applyBeats(s, cam.pos[2]);
 }
 
 function applyBeats(p: number, camH: number) {
@@ -248,17 +249,18 @@ const introEl = document.getElementById('intro')!, hintEl = document.getElementB
 const railItems = [...document.querySelectorAll<HTMLLIElement>('#rail li')];
 const railBar = document.querySelector<HTMLElement>('#rail .bar b')!;
 function updateHUD(p: number) {
+  const s = rig.story(p);
   introEl.style.opacity = String(1 - ss(0.015, 0.07, p));
   hintEl.style.opacity = String(1 - ss(0.0, 0.03, p));
   let on = 0;
-  railItems.forEach((li, i) => { if (p >= Number(li.dataset.at)) on = i; });
+  railItems.forEach((li, i) => { if (s >= Number(li.dataset.at)) on = i; });
   railItems.forEach((li, i) => li.classList.toggle('on', i === on));
   railBar.style.height = `${(p * 100).toFixed(1)}%`;
-  const b = beats(p, camera.position.y, H);
+  const b = beats(s, camera.position.y, H);
   const cut = b.cut > 50 ? 'none' : `${b.cut.toFixed(2)} m`;
   readout.textContent = `lens ${camera.fov.toFixed(1)}°  ·  height ${camera.position.y.toFixed(camera.position.y < 10 ? 2 : 0)} m  ·  cut ${cut}`;
-  document.body.classList.toggle('dark-ui', p > 0.52);
-  walkBtn.classList.toggle('show', mode === 'scroll' && p >= T.walkButton);
+  document.body.classList.toggle('dark-ui', s > 0.52);
+  walkBtn.classList.toggle('show', mode === 'scroll' && s >= T.walkButton);
 }
 
 // ---------------------------------------------------------------- loop
@@ -322,7 +324,7 @@ function state() {
   camera.getWorldDirection(dir);
   const [x, y] = worldToPlan(camera.position.x, camera.position.y, camera.position.z);
   return {
-    progress: p, mode,
+    progress: p, story: rig.story(p), mode,
     camera: { pos: [x, y, camera.position.y], dir: worldDirToPlan(dir.x, dir.y, dir.z), fov: camera.fov, near: camera.near, far: camera.far },
     drawCalls: info().calls, triangles: info().triangles, errors: errorCount, errorMessages: errors.slice(-5),
   };
@@ -400,7 +402,7 @@ async function boot() {
   resize();
   if (topView) {
     renderTop();
-    document.getElementById('loader')!.classList.add('done');
+    document.getElementById('loader')!.style.display = 'none';
     document.getElementById('hud')!.style.display = 'none';
     resolveReady();
     return;

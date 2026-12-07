@@ -21,7 +21,7 @@ export interface Label {
 const FONT = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
 
 export function buildLabels(labels: Label[], lift = 0.006): THREE.Mesh {
-  const PX = 96; // canvas pixels per text-height unit
+  const PX = 72; // canvas pixels per text-height unit
   const pad = 8;
   const meas = document.createElement('canvas').getContext('2d')!;
   const items = labels.map((l) => {
@@ -34,7 +34,7 @@ export function buildLabels(labels: Label[], lift = 0.006): THREE.Mesh {
     return { l, font, fontPx, spacing, w, h, x: 0, y: 0 };
   });
   // shelf pack
-  const W = 2048;
+  const W = 4096;
   let x = 0, y = 0, rowH = 0;
   for (const it of items) {
     if (x + it.w > W) { x = 0; y += rowH; rowH = 0; }

@@ -131,7 +131,7 @@ varying float vPenT; varying float vWX; varying vec2 vMeta;`)
 if (vPenT > uPen) discard;
 float kk = smoothstep(uScan - uScanW, uScan + uScanW, vWX);
 float g = vMeta.y;
-float fade = g < 0.5 ? kk : (g < 1.5 ? uAnno : (g < 2.5 ? kk * uEdges : uAnno * 0.55));
+float fade = g < 0.5 ? kk : (g < 1.5 ? uAnno : (g < 2.5 ? kk * uEdges : uAnno * 0.8));
 alpha *= fade;
 if (alpha < 0.004) discard;
 gl_FragColor = vec4( diffuseColor.rgb, alpha );`);

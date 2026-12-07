@@ -18,7 +18,7 @@ import {
 } from './materials';
 
 export const PEN = new PenSchedule({
-  walls_ext: [0.0, 0.27],
+  walls_ext: [0.01, 0.27],
   walls_int: [0.27, 0.38],
   doors: [0.38, 0.47],
   windows: [0.47, 0.55],
@@ -191,7 +191,7 @@ export function buildScene(d: Derived): BuiltScene {
   M.tileFloor.aoMap = aoMap; M.tileFloor.aoMapIntensity = 1;
 
   const lineMat = inkLineMaterial({ linewidth: 1, clip });
-  const pencilMat = inkLineMaterial({ linewidth: 1, color: '#8d8a83' });
+  const pencilMat = inkLineMaterial({ linewidth: 1, color: '#77736b' });
   const edgeMat = inkLineMaterial({ linewidth: 1, clip });
   const planLines = new LineSet();
   const pencil = new LineSet();

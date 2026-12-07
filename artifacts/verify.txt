@@ -1,0 +1,14 @@
+npm run verify — 2026-12-07T23:20:30Z — 27 s
+ Row           │ Res. │ Detail
+───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
+ Plan data     │ PASS │ 13 walls, 4 rooms; areas tile 70.00 m²; sizes match print; 5 chains add up
+ Openings      │ PASS │ 10 openings inside their walls, ≥0.1 m from corners, no overlaps; all 4 rooms reachable from hall
+ Furniture     │ PASS │ 23 pieces inside rooms, off walls, clear of 3 door swings and each other; 0.7 m paths to all
+ Built walls   │ PASS │ 13 wall meshes match plan outlines (worst 0.000 mm); scene 10.200 × 7.200 m = plan; 23 furniture pieces match size (worst 0.000 mm)
+ Plan vs model │ PASS │ 0.017% of 1120×820 px differ (limit 0.5%); wall ink 6.17% model vs 6.17% SVG at 100 px/m
+ Screenshots   │ PASS │ 33 captures saved and non-blank (min contrast σ 9.3)
+ Continuity    │ PASS │ 200 steps × 2 sizes, no jumps; desktop: max turn 2.01°, lens 1.06°, screen 3.9%; phone: max turn 2.01°, lens 1.13°, screen 2.8%; never inside a wall
+ Walk test     │ PASS │ 27.3 m from the front door through open_hall_living, door_bath, door_bed into hall, living, bath, bedroom and back; closest approach 32.0 cm; 7 wall pushes held ≥ 25 cm; slides along walls
+ Health        │ PASS │ 0 console errors; tsc and vite build pass; max 71 draw calls / 61,425 triangles (budget 300 / 1,500,000); Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version
+───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
+ ALL 9 ROWS PASS

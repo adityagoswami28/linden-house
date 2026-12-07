@@ -50,7 +50,7 @@ class Builder {
     const g = new THREE.IcosahedronGeometry(1, 1);
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
-      const j = Math.sin(i * 12.9898 + seed * 78.233) * 0.08;
+      const j = -Math.abs(Math.sin(i * 12.9898 + seed * 78.233)) * 0.08;
       p.setXYZ(i, p.getX(i) * rx * (1 + j), p.getY(i) * rz * (1 + j), p.getZ(i) * rx * (1 + j));
     }
     g.computeVertexNormals();
@@ -240,11 +240,19 @@ const BUILDERS: Record<string, Fn> = {
   },
   plant(b, w, d, h) {
     const r = Math.min(w, d) / 2;
-    b.frustum(0, 0, r * 0.62, r * 0.8, 0, 0.42, 'pot');
+    b.rbox(-w / 2, w / 2, -d / 2, d / 2, 0, 0.4, 0.03, 'pot');
+    b.rbox(-w / 2 + 0.03, w / 2 - 0.03, -d / 2 + 0.03, d / 2 - 0.03, 0.4, 0.41, 0.02, 'black', { edges: false });
     const blobs: [number, number, number, number, number][] = [
-      [0, 0, 0.75, 0.2, 0.22], [0.08, 0.06, 1.0, 0.16, 0.16], [-0.09, -0.05, 0.95, 0.15, 0.17], [0.02, -0.08, 1.16, 0.12, 0.14], [-0.06, 0.09, 0.6, 0.17, 0.14],
+      [0, 0, 0.72, 0.19, 0.22], [0.07, 0.06, 0.98, 0.15, 0.16], [-0.08, -0.05, 0.92, 0.14, 0.17], [0.02, -0.07, 1.12, 0.12, 0.14], [-0.06, 0.08, 0.6, 0.16, 0.14],
     ];
-    blobs.forEach(([x, y, z, rr, rz], i) => b.blob(x, y, z, Math.min(rr, r - Math.hypot(x, y) - 0.005), Math.min(rz, h - z), 'leaf', i + 1));
+    const first = b.parts.length;
+    blobs.forEach(([x, y, z, rr, rz], i) => b.blob(x, y, z, Math.min(rr, r - Math.hypot(x, y) - 0.01), rz, 'leaf', i + 1));
+    // scale foliage vertically about the soil so the plant is exactly its plan height
+    let top = 0;
+    for (const p of b.parts.slice(first)) { p.geo.computeBoundingBox(); top = Math.max(top, p.geo.boundingBox!.max.y); } // world height (planToWorld puts height on y)
+    const k = (h - 0.41) / (top - 0.41);
+    const up = planToWorld(0, 0, 1); const m = new THREE.Matrix4().makeTranslation(up[0] * -0.41, up[1] * -0.41, up[2] * -0.41).premultiply(new THREE.Matrix4().makeScale(1 + (k - 1) * Math.abs(up[0]), 1 + (k - 1) * Math.abs(up[1]), 1 + (k - 1) * Math.abs(up[2]))).premultiply(new THREE.Matrix4().makeTranslation(up[0] * 0.41, up[1] * 0.41, up[2] * 0.41));
+    for (const p of b.parts.slice(first)) p.geo.applyMatrix4(m);
   },
   floor_lamp(b, w, d, h) {
     const r = Math.min(w, d) / 2;
@@ -313,10 +321,11 @@ const BUILDERS: Record<string, Fn> = {
     b.rbox(-w / 2, w / 2, d / 2 - cist, d / 2, 0.36, h, 0.02, 'ceramic');
     b.ellipse(0, -0.05, w / 2 - 0.05, 0.2, 0, 0.36, 'ceramic');
     b.rbox(-w / 2 + 0.04, w / 2 - 0.04, d / 2 - cist - 0.12, d / 2 - cist, 0.06, 0.36, 0.03, 'ceramic');
-    b.ellipse(0, -0.06, w / 2, d / 2 - cist + 0.14, 0.36, 0.4, 'white');
+    b.ellipse(0, -0.06, w / 2, d / 2 - 0.06, 0.36, 0.4, 'white');
   },
   vanity(b, w, d, h) {
-    b.box(-w / 2 + 0.02, w / 2 - 0.02, -d / 2 + 0.03, d / 2, 0.25, h - 0.05, 'walnut');
+    b.box(-w / 2 + 0.05, w / 2 - 0.05, -d / 2 + 0.08, d / 2, 0, 0.1, 'black');
+    b.box(-w / 2 + 0.02, w / 2 - 0.02, -d / 2 + 0.03, d / 2, 0.1, h - 0.05, 'walnut');
     const outer = roundedRect(-w / 2, w / 2, -d / 2, d / 2, 0.02);
     const inner = roundedRect(-0.22, 0.22, -0.15, 0.12, 0.08);
     b.ring(outer, inner, h - 0.05, h, h - 0.12, 'ceramic');

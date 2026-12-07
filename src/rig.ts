@@ -7,6 +7,8 @@ export const ss = (a: number, b: number, x: number) => { const t = clamp01((x - 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const DEG = Math.PI / 180;
+const PITCH_TIP = 64;
+const TILT_LATE = [0.5, 1.0] as const;
 
 export const T = {
   pen: [0.02, 0.25] as const,
@@ -129,9 +131,11 @@ export function makeRig(ctx: RigContext) {
   const walkFov = portrait ? 74 : 60;
 
   function aerial(p: number) {
-    const tilt = ss(T.tilt[0], T.tilt[1], p);
-    const pitch = lerp(89.5, 27, tilt);
     const fovT = ss(T.fov[0], T.fov[1], p);
+    // tip early, while far away (cheap: a turn), then make the last tilt only once close in, so the
+    // long approach is mostly a descent rather than a long low glide toward the door
+    const tip = lerp(89.5, PITCH_TIP, ss(T.tilt[0], T.tilt[0] + 0.12, p));
+    const pitch = lerp(tip, 27, ss(TILT_LATE[0], TILT_LATE[1], fovT));
     const fov = Math.exp(lerp(Math.log(2), Math.log(46), fovT));
     const a = ss(0.2, 0.46, p), b = ss(0.42, 0.64, p);
     const frame = lerp(lerp(frame0, frameMid, a), frameEnd, b);
@@ -151,7 +155,7 @@ export function makeRig(ctx: RigContext) {
     return { pos: [x, y, ctx.eye] as V3, dir: dirFrom(heading, pitch), fov: walkFov };
   }
 
-  function camera(p: number): CameraPose {
+  function rawCamera(p: number): CameraPose {
     const w = ss(T.handoff[0], T.handoff[1], p);
     const A = aerial(p);
     let pos = A.pos, dir = A.dir, fov = A.fov;
@@ -168,7 +172,57 @@ export function makeRig(ctx: RigContext) {
     return { pos, dir, fov, near, far };
   }
 
-  return { camera, aerial, walk, path, frame0 };
+  // Story time vs scroll. The windows in T are authored in "story time" s. Scroll progress p maps to
+  // s through one monotone warp so that no scroll step asks the camera for more visible change than
+  // the continuity budget: a move measured against the camera's height (a 1 m step is nothing at
+  // 300 m and a lot at 3 m), a turn, or a lens change, whichever is largest. Where the camera is
+  // still (the pen drawing) the authored pace is kept. Everything (camera and beats) runs on s, so
+  // door, cut and sweep stay in step with the camera.
+  const N = 4000, STEPS = 200, TARGET = 0.8;
+  const need: number[] = [];
+  {
+    let prev = rawCamera(0);
+    for (let i = 1; i <= N; i++) {
+      const c = rawCamera(i / N);
+      const move = Math.hypot(c.pos[0] - prev.pos[0], c.pos[1] - prev.pos[1], c.pos[2] - prev.pos[2]);
+      const lim = Math.max(0.3, 0.08 * Math.min(c.pos[2], prev.pos[2]));
+      const dot = Math.min(1, c.dir[0] * prev.dir[0] + c.dir[1] * prev.dir[1] + c.dir[2] * prev.dir[2]);
+      const turn = Math.acos(dot) / DEG;
+      // scroll steps this slice of story needs
+      need.push(Math.max(move / lim, turn / 2.5, Math.abs(c.fov - prev.fov) / 1.5) / TARGET);
+      prev = c;
+    }
+  }
+  // authored pace a (steps per unit story time) wherever the camera needs less; solve for a so the
+  // whole story fills the scroll
+  const fill = (a: number) => need.reduce((sum, v) => sum + Math.max(v, a / N), 0);
+  let lo = 0, hi = STEPS * 4;
+  for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (fill(m) < STEPS) lo = m; else hi = m; }
+  const pace = (lo + hi) / 2;
+  const raw = need.map((v) => Math.max(v, pace / N));
+  // soften speed changes (keeps the sum, so the scroll still ends where the story ends)
+  const R = 40;
+  const dens = raw.map((_, i) => { let s = 0, w = 0; for (let k = -R; k <= R; k++) { const j = i + k; if (j < 0 || j >= N) continue; const g = Math.exp(-(k * k) / (2 * (R / 2) ** 2)); s += raw[j] * g; w += g; } return s / w; });
+  const cum = [0];
+  for (let i = 0; i < N; i++) cum.push(cum[i] + dens[i]);
+  const total = cum[N];
+  /** scroll progress p -> story time s */
+  function story(p: number) {
+    if (p <= 0) return 0;
+    if (p >= 1) return 1;
+    const target = p * total;
+    let a = 0, b = N;
+    while (b - a > 1) { const m = (a + b) >> 1; if (cum[m] < target) a = m; else b = m; }
+    return (a + (target - cum[a]) / (cum[b] - cum[a] || 1)) / N;
+  }
+  /** story time s -> scroll progress p */
+  function scroll(s: number) {
+    const x = Math.min(N, Math.max(0, s * N)); const i = Math.min(N - 1, Math.floor(x));
+    return (cum[i] + (cum[i + 1] - cum[i]) * (x - i)) / total;
+  }
+  const camera = (p: number) => rawCamera(story(p));
+
+  return { camera, rawCamera, story, scroll, pace, aerial, walk, path, frame0 };
 }
 
 export interface Beats {

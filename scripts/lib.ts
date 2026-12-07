@@ -7,7 +7,7 @@ import { PNG } from 'pngjs';
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
-export async function serve(dir = 'dist', port = 4179): Promise<{ url: string; close: () => Promise<void> }> {
+export async function serve(dir = 'dist', port = 0): Promise<{ url: string; close: () => Promise<void> }> {
   const server: Server = createServer(async (req, res) => {
     try {
       const u = new URL(req.url ?? '/', 'http://x');
@@ -19,7 +19,8 @@ export async function serve(dir = 'dist', port = 4179): Promise<{ url: string; c
     } catch { res.writeHead(404).end('not found'); }
   });
   await new Promise<void>((r) => server.listen(port, '127.0.0.1', () => r()));
-  return { url: `http://127.0.0.1:${port}/`, close: () => new Promise((r) => server.close(() => r())) };
+  const actual = (server.address() as { port: number }).port;
+  return { url: `http://127.0.0.1:${actual}/`, close: () => new Promise((r) => server.close(() => r())) };
 }
 
 /** System Google Chrome in headless mode renders through the GPU (ANGLE/Metal on macOS). */
@@ -54,14 +55,19 @@ export function blankness(png: Buffer) {
   const img = PNG.sync.read(png);
   const n = img.width * img.height;
   let s = 0, s2 = 0;
-  const colours = new Set<number>();
+  const colours = new Map<number, number>();
   for (let i = 0; i < n; i += 7) {
     const r = img.data[i * 4], g = img.data[i * 4 + 1], b = img.data[i * 4 + 2];
     const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     s += l; s2 += l * l;
-    if (colours.size < 5000) colours.add((r >> 3) << 10 | (g >> 3) << 5 | (b >> 3));
+    const key = (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3);
+    colours.set(key, (colours.get(key) ?? 0) + 1);
   }
   const m = n / 7;
   const std = Math.sqrt(Math.max(0, s2 / m - (s / m) ** 2));
-  return { std, colours: colours.size, blank: std < 2 || colours.size < 12, width: img.width, height: img.height };
+  // share of the single most common colour: a flat fill (or a fill with a speck) is ~100%
+  const dominant = Math.max(...colours.values()) / Math.ceil(m);
+  // (An earlier rule also called anything with < 12 colours blank, which wrongly failed the deliberately
+  // two-tone ?view=top render. Blank means flat, so the test is contrast and the dominant-colour share.)
+  return { std, colours: colours.size, dominant, blank: std < 2 || dominant > 0.995, width: img.width, height: img.height };
 }
