@@ -96,8 +96,8 @@ ${NOISE}`)
   ${opts.poche ? 'if (!gl_FrontFacing) col = mix(uCut, uInk, k);' : ''}
   ${opts.wallAO ? `if (gl_FrontFacing) { float ao = 0.72 + 0.28 * smoothstep(0.0, 0.35, vInkWP.y) * (0.85 + 0.15 * smoothstep(0.0, 0.25, ${2.6.toFixed(2)} - vInkWP.y));
     col *= mix(ao, 1.0, k); }` : ''}
-  ${opts.outdoor ? '' : `float edge = 1.0 - abs(k * 2.0 - 1.0); edge = edge * edge * edge;
-  col += vec3(0.95, 0.55, 0.28) * edge * 0.28 * uGlow;`}
+  ${opts.outdoor ? '' : `float edge = 1.0 - abs(k * 2.0 - 1.0); edge = edge * edge * edge * edge;
+  col += vec3(0.95, 0.6, 0.35) * edge * 0.14 * uGlow;`}
   gl_FragColor.rgb = col;
 }
 #include <dithering_fragment>`);

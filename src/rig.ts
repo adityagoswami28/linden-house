@@ -120,13 +120,14 @@ export function makeRig(ctx: RigContext) {
   const portrait = ctx.aspect < 1;
   const sheetW = ctx.sheet.maxX - ctx.sheet.minX, sheetH = ctx.sheet.maxY - ctx.sheet.minY;
   const coreW = ctx.core.maxX - ctx.core.minX, coreH = ctx.core.maxY - ctx.core.minY;
-  const frame0 = portrait ? Math.max(coreH, coreW / ctx.aspect) * 1.04 : Math.max(sheetH, sheetW / ctx.aspect) * 1.04;
-  const sheetC: V3 = portrait
-    ? [(ctx.core.minX + ctx.core.maxX) / 2, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0]
-    : [(ctx.sheet.minX + ctx.sheet.maxX) / 2, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0];
+  // the whole sheet fits on every screen shape at the start
+  const frame0 = Math.max(sheetH, sheetW / ctx.aspect) * 1.04;
+  const sheetC: V3 = [(ctx.sheet.minX + ctx.sheet.maxX) / 2, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0];
+  void coreH;
   const aptC: V3 = [ctx.apartmentCentre[0], ctx.apartmentCentre[1], 0.6];
   const doorT: V3 = [ctx.doorOutside[0], ctx.doorOutside[1], 1.3];
-  const frameMid = portrait ? 11 / ctx.aspect * 0.55 : 10.5;
+  // mid-way the whole building (plus its dimension lines on wide screens) still fits across
+  const frameMid = portrait ? (coreW * 0.92) / ctx.aspect : 10.5;
   const frameEnd = portrait ? 6.5 : 5.2;
   const walkFov = portrait ? 74 : 60;
 
