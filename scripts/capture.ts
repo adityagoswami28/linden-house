@@ -96,8 +96,10 @@ export async function capture(opts: { build?: boolean } = {}) {
   for (const vp of VIEWPORTS) {
     for (const p of PROGRESS) await shot(`p${p.toFixed(2)}-${vp.name}.png`, `?p=${p}&hud=0`, vp);
     for (const v of roomViews(plan, vp.width / vp.height)) await shot(`room-${v.room}-${vp.name}.png`, `?walk=${v.x.toFixed(3)},${v.y.toFixed(3)},${v.heading.toFixed(1)},${v.pitch}&hud=0`, vp);
-    await shot(`ui-start-${vp.name}.png`, `?p=0`, vp);
-    await shot(`ui-end-${vp.name}.png`, `?p=1`, vp);
+    // HUD shots: let the CSS fades (≤ 0.6 s) settle first
+    const settle = async (page: any) => { await page.waitForTimeout(900); };
+    await shot(`ui-start-${vp.name}.png`, `?p=0`, vp, settle);
+    await shot(`ui-end-${vp.name}.png`, `?p=1`, vp, settle);
   }
   await shot('top-walls.png', '?view=top', { width: 1120, height: 820, dpr: 1 });
   await browser.close();

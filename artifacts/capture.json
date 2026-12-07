@@ -2,7 +2,7 @@
   {
     "file": "p0.00-desktop.png",
     "blank": false,
-    "std": 17.275383021344098,
+    "std": 17.529255071163014,
     "colours": 25,
     "errors": [],
     "calls": 73,
@@ -11,8 +11,8 @@
   {
     "file": "p0.10-desktop.png",
     "blank": false,
-    "std": 34.8336878881567,
-    "colours": 81,
+    "std": 34.04983586359094,
+    "colours": 79,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -20,8 +20,8 @@
   {
     "file": "p0.20-desktop.png",
     "blank": false,
-    "std": 39.81984405838589,
-    "colours": 82,
+    "std": 39.80082960942683,
+    "colours": 83,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -29,8 +29,8 @@
   {
     "file": "p0.30-desktop.png",
     "blank": false,
-    "std": 44.02198063551268,
-    "colours": 63,
+    "std": 44.34293927037632,
+    "colours": 62,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -38,8 +38,8 @@
   {
     "file": "p0.40-desktop.png",
     "blank": false,
-    "std": 45.57646991275968,
-    "colours": 77,
+    "std": 46.08014700641302,
+    "colours": 66,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -47,8 +47,8 @@
   {
     "file": "p0.50-desktop.png",
     "blank": false,
-    "std": 36.76791070208945,
-    "colours": 648,
+    "std": 36.757557179721466,
+    "colours": 667,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -56,8 +56,8 @@
   {
     "file": "p0.60-desktop.png",
     "blank": false,
-    "std": 41.739161891442116,
-    "colours": 692,
+    "std": 41.78914941353742,
+    "colours": 716,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -65,8 +65,8 @@
   {
     "file": "p0.70-desktop.png",
     "blank": false,
-    "std": 46.884351867245634,
-    "colours": 336,
+    "std": 46.401098823342636,
+    "colours": 332,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -74,8 +74,8 @@
   {
     "file": "p0.85-desktop.png",
     "blank": false,
-    "std": 36.40239003775308,
-    "colours": 763,
+    "std": 36.27698689735164,
+    "colours": 754,
     "errors": [],
     "calls": 54,
     "triangles": 111325
@@ -128,8 +128,8 @@
   {
     "file": "ui-start-desktop.png",
     "blank": false,
-    "std": 21.0285284261552,
-    "colours": 84,
+    "std": 21.273436597198348,
+    "colours": 86,
     "errors": [],
     "calls": 73,
     "triangles": 111937
@@ -137,8 +137,8 @@
   {
     "file": "ui-end-desktop.png",
     "blank": false,
-    "std": 44.13783923640987,
-    "colours": 1118,
+    "std": 44.91888094484048,
+    "colours": 1122,
     "errors": [],
     "calls": 43,
     "triangles": 111073
@@ -272,7 +272,7 @@
   {
     "file": "ui-start-phone.png",
     "blank": false,
-    "std": 26.65553409395655,
+    "std": 26.651142540378352,
     "colours": 97,
     "errors": [],
     "calls": 73,
@@ -281,8 +281,8 @@
   {
     "file": "ui-end-phone.png",
     "blank": false,
-    "std": 54.61724640997685,
-    "colours": 1013,
+    "std": 56.05168992924772,
+    "colours": 1011,
     "errors": [],
     "calls": 43,
     "triangles": 111073

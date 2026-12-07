@@ -8,6 +8,8 @@ export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const DEG = Math.PI / 180;
 const PITCH_TIP = 64;
+/** share of a wide screen's width kept free for the intro text (it is ~470 px of 1440) */
+const INTRO_FRACTION = 0.34;
 const TILT_LATE = [0.5, 1.0] as const;
 
 export const T = {
@@ -120,9 +122,11 @@ export function makeRig(ctx: RigContext) {
   const portrait = ctx.aspect < 1;
   const sheetW = ctx.sheet.maxX - ctx.sheet.minX, sheetH = ctx.sheet.maxY - ctx.sheet.minY;
   const coreW = ctx.core.maxX - ctx.core.minX, coreH = ctx.core.maxY - ctx.core.minY;
-  // the whole sheet fits on every screen shape at the start
-  const frame0 = Math.max(sheetH, sheetW / ctx.aspect) * 1.04;
-  const sheetC: V3 = [(ctx.sheet.minX + ctx.sheet.maxX) / 2, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0];
+  // the whole sheet fits on every screen shape at the start; on wide screens it sits in the right part
+  // of the screen so the intro text on the left never lies over the drawing
+  const introFrac = ctx.aspect > 1.2 ? INTRO_FRACTION : 0;
+  const frame0 = Math.max(sheetH, sheetW / (ctx.aspect * (1 - introFrac))) * 1.04;
+  const sheetC: V3 = [(ctx.sheet.minX + ctx.sheet.maxX) / 2 - (introFrac / 2) * frame0 * ctx.aspect, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0];
   void coreH;
   const aptC: V3 = [ctx.apartmentCentre[0], ctx.apartmentCentre[1], 0.6];
   const doorT: V3 = [ctx.doorOutside[0], ctx.doorOutside[1], 1.3];

@@ -1,4 +1,4 @@
-npm run verify — 2026-12-07T23:42:46Z — 94 s
+npm run verify — 2026-12-07T23:45:31Z — 97 s
  Row           │ Res. │ Detail
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
  Plan data     │ PASS │ 13 walls, 4 rooms; areas tile 70.00 m²; sizes match print; 5 chains add up
