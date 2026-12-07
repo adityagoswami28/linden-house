@@ -15,7 +15,7 @@ const TILT_LATE = [0.5, 1.0] as const;
 export const T = {
   pen: [0.02, 0.25] as const,
   cut: [0.24, 0.42] as const,
-  tilt: [0.19, 0.6] as const,
+  tilt: [0.235, 0.6] as const, // tip starts as the pen finishes, so the whole drawing is read top-down
   fov: [0.24, 0.62] as const,
   anno: [0.33, 0.45] as const,
   scan: [0.4, 0.62] as const,
