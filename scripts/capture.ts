@@ -5,7 +5,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { blankness, frames, launch, open, serve } from './lib';
 import { derive } from '../src/plan/derive';
 import type { Plan } from '../src/plan/types';
-import { add, dist, distToPolygonBoundary, pointInPolygon, scale } from '../src/plan/geom';
+import { pointInPolygon } from '../src/plan/geom';
+import { wallPieces } from '../src/plan/derive';
+import { buildBlockers, clearance, segmentsOf } from '../src/walk/collision';
 import type { Vec2 } from '../src/plan/types';
 
 export const PROGRESS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1];
@@ -14,24 +16,61 @@ export const VIEWPORTS = [
   { name: 'phone', width: 390, height: 844, dpr: 2 },
 ];
 
-/** one standing view per room: just inside its main doorway, looking at the most open far point */
-export function roomViews(plan: Plan) {
+/** one standing view per room, per screen shape: a spot with walking clearance inside the room and a
+ * heading that keeps as many of the room's furniture pieces in frame as possible (ties: stand further
+ * back so more of the room shows). `aspect` sets the horizontal field of the walk camera. */
+export function roomViews(plan: Plan, aspect = 1440 / 900) {
   const d = derive(plan);
-  const views: { room: string; x: number; y: number; heading: number }[] = [];
+  const blockers = buildBlockers(d);
+  const segs = segmentsOf(blockers);
+  const vfov = aspect < 1 ? 74 : 60; // the walk camera's vertical lens (src/rig.ts walkFov)
+  const half = (Math.atan(Math.tan((vfov / 2) * Math.PI / 180) * aspect) * 180) / Math.PI - 4; // keep a margin
+  const views: { room: string; x: number; y: number; heading: number; pitch: number }[] = [];
   for (const r of d.rooms) {
-    const ops = d.openings.filter((o) => o.spec.type !== 'window' && o.rooms.includes(r.spec.id));
-    const o = ops.sort((a, b) => b.spec.width - a.spec.width)[0];
-    const w = d.wallById.get(o.wallId)!;
-    let n = w.normal;
-    if (!pointInPolygon(add(o.centre, scale(n, w.thickness / 2 + 0.05)), r.net)) n = scale(n, -1);
-    let pos: Vec2 = add(o.centre, scale(n, w.thickness / 2 + 0.45));
-    if (r.spec.id === 'hall') pos = add(o.centre, scale(n, w.thickness / 2 + 0.35));
-    // look toward the room point farthest from the standing spot (keeps the most of the room in view)
-    let far: Vec2 = r.centroid, best = -1;
-    for (const p of r.net) { const dd = dist(p, pos); if (dd > best) { best = dd; far = p; } }
-    const aim: Vec2 = [(far[0] + r.centroid[0]) / 2, (far[1] + r.centroid[1]) / 2];
-    void distToPolygonBoundary;
-    views.push({ room: r.spec.id, x: pos[0], y: pos[1], heading: (Math.atan2(aim[1] - pos[1], aim[0] - pos[0]) * 180) / Math.PI });
+    const pieces = d.furniture.filter((f) => f.spec.room === r.spec.id);
+    // what blocks the eye: full-height wall and furniture taller than 1.2 m
+    const occluders = [
+      ...d.walls.flatMap((w) => wallPieces(d, w)).filter((pc) => pc.kind === 'full').map((pc) => ({ id: '', poly: pc.polygon })),
+      ...d.furniture.filter((f) => !f.spec.flat && f.spec.size[2] > 1.2).map((f) => ({ id: f.spec.id, poly: f.footprint })),
+      ...blockers.filter((bk) => bk.id.startsWith('leaf:')), // open door leaves, full height
+    ];
+    const visible = (from: Vec2, to: Vec2, self: string) => {
+      const n = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.05);
+      for (let k = 1; k < n; k++) {
+        const q: Vec2 = [from[0] + ((to[0] - from[0]) * k) / n, from[1] + ((to[1] - from[1]) * k) / n];
+        if (occluders.some((o) => o.id !== self && pointInPolygon(q, o.poly))) return false;
+      }
+      return true;
+    };
+    const facesWall = (from: Vec2, hDeg: number) => {
+      for (let t = 0.1; t < 1.2; t += 0.05) {
+        for (const off of [-10, 0, 10]) {
+          const a = ((hDeg + off) * Math.PI) / 180, q: Vec2 = [from[0] + Math.cos(a) * t, from[1] + Math.sin(a) * t];
+          if (occluders.some((o) => pointInPolygon(q, o.poly))) return true;
+        }
+      }
+      return false;
+    };
+    let best = { score: -Infinity, pos: r.centroid as Vec2, heading: 0 };
+    const xs = r.net.map((p) => p[0]), ys = r.net.map((p) => p[1]);
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.1) for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.1) {
+      const pos: Vec2 = [x, y];
+      if (!pointInPolygon(pos, r.net) || blockers.some((bk) => pointInPolygon(pos, bk.poly)) || clearance(pos, segs).d < 0.4) continue;
+      for (let h = 0; h < 360; h += 5) {
+        if (facesWall(pos, h)) continue;
+        let seen = 0, depth = 0;
+        for (const f of pieces) {
+          const v = [f.spec.at[0] - x, f.spec.at[1] - y];
+          let da = (Math.atan2(v[1], v[0]) * 180) / Math.PI - h;
+          da = ((da % 360) + 540) % 360 - 180;
+          const dd = Math.hypot(v[0], v[1]);
+          if (Math.abs(da) <= half && dd > 0.9 && visible(pos, f.spec.at, f.spec.id)) { seen++; depth += Math.min(dd, 4); }
+        }
+        const score = seen * 10 + depth;
+        if (score > best.score) best = { score, pos, heading: h };
+      }
+    }
+    views.push({ room: r.spec.id, x: best.pos[0], y: best.pos[1], heading: best.heading, pitch: -14 });
   }
   return views;
 }
@@ -56,7 +95,7 @@ export async function capture(opts: { build?: boolean } = {}) {
   };
   for (const vp of VIEWPORTS) {
     for (const p of PROGRESS) await shot(`p${p.toFixed(2)}-${vp.name}.png`, `?p=${p}&hud=0`, vp);
-    for (const v of roomViews(plan)) await shot(`room-${v.room}-${vp.name}.png`, `?walk=${v.x.toFixed(3)},${v.y.toFixed(3)},${v.heading.toFixed(1)}&hud=0`, vp);
+    for (const v of roomViews(plan, vp.width / vp.height)) await shot(`room-${v.room}-${vp.name}.png`, `?walk=${v.x.toFixed(3)},${v.y.toFixed(3)},${v.heading.toFixed(1)},${v.pitch}&hud=0`, vp);
     await shot(`ui-start-${vp.name}.png`, `?p=0`, vp);
     await shot(`ui-end-${vp.name}.png`, `?p=1`, vp);
   }

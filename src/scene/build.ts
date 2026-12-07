@@ -1,10 +1,11 @@
 // Builds the whole scene from the derived plan. Nothing is placed by eye: every position comes
 // from data/plan.json through derive().
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import type { Derived, DerivedOpening, DerivedWall } from '../plan/derive';
-import { cutWallPolygons, wallPieces } from '../plan/derive';
+import { cutWallPolygons, doorSwingPolygon, wallPieces } from '../plan/derive';
 import type { Vec2 } from '../plan/types';
 import { add, cross, dist, distToPolygonBoundary, dot, leftOf, norm, pointInPolygon, scale, sub } from '../plan/geom';
 import { planToWorld } from '../plan/axes';
@@ -14,7 +15,7 @@ import { LineSet, PenSchedule, handDraw, type P3 } from './lines';
 import { buildLabels, type Label } from './labels';
 import { buildFurniture, mergeSimple, type MatKey } from './furniture';
 import {
-  backdropTexture, fabricTexture, grassTexture, noiseTexture, oakTextures, pavingTexture, rugTexture, std, tileTextures, worldUV,
+  backdropTexture, fabricTexture, grassTexture, noiseTexture, oakTextures, plasterTexture, wallTileTexture, woodTexture, pavingTexture, rugTexture, std, tileTextures, worldUV,
 } from './materials';
 
 export const PEN = new PenSchedule({
@@ -72,9 +73,9 @@ function wallAlong(w: DerivedWall, p: Vec2) { return Math.min(1, Math.max(0, dot
 function makeMaterials(clip: THREE.Plane[]) {
   const oak = oakTextures();
   const tile = tileTextures();
-  const plaster = noiseTexture('#ece7de', 0.05, 1.5, 4);
-  const wood = noiseTexture('#a77a4c', 0.12, 0.6, 8);
-  const walnutT = noiseTexture('#6b4a33', 0.12, 0.6, 9);
+  const plaster = plasterTexture('#ece7de', 4);
+  const wood = woodTexture([31, 42, 56], 8);
+  const walnutT = woodTexture([24, 32, 30], 9);
   const stoneT = noiseTexture('#ddd7cc', 0.1, 0.5, 12);
   const base = { clip };
   const furniture: Record<MatKey, THREE.MeshStandardMaterial> = {
@@ -103,6 +104,7 @@ function makeMaterials(clip: THREE.Plane[]) {
   furniture.books.vertexColors = true;
   const oakFloor = std({ ...base, map: oak.map, roughnessMap: oak.rough, roughness: 0.7 });
   const tileFloor = std({ ...base, map: tile.map, roughness: 0.35 });
+  const wallTile = std({ ...base, map: wallTileTexture(), roughness: 0.18, envMapIntensity: 1.2 });
   const wall = std({ clip, map: plaster, roughness: 0.92, side: THREE.DoubleSide, poche: true, penWall: true, wallAO: true });
   wall.shadowSide = THREE.BackSide;
   const ceiling = std({ clip, color: '#f6f3ee', roughness: 0.95, wallAO: false });
@@ -119,7 +121,39 @@ function makeMaterials(clip: THREE.Plane[]) {
   const foliage = std({ color: '#5d7a42', roughness: 0.85, outdoor: true, plain: true });
   const foliage2 = std({ color: '#7a8f4c', roughness: 0.85, outdoor: true, plain: true });
   const hedge = std({ color: '#4f6a3b', roughness: 0.9, outdoor: true, plain: true });
-  return { furniture, oakFloor, tileFloor, wall, ceiling, trim, frame, doorLeaf, frontDoorLeaf, glass, grass, paving, bark, foliage, foliage2, hedge };
+  return { furniture, oakFloor, tileFloor, wallTile, wall, ceiling, trim, frame, doorLeaf, frontDoorLeaf, glass, grass, paving, bark, foliage, foliage2, hedge };
+}
+
+/** displace a closed shape by smooth 3D value noise along a rounded-box normal (hedges, tree crowns).
+ * Works on welded vertices so the surface stays closed, then returns smooth-shaded, non-indexed. */
+function lumpy(src: THREE.BufferGeometry, amp: number, freq: number): THREE.BufferGeometry {
+  const s0 = src.clone(); s0.deleteAttribute('uv'); s0.deleteAttribute('normal');
+  const g = mergeVertices(s0, 1e-4);
+  const p = g.getAttribute('position');
+  g.computeBoundingBox();
+  const bb = g.boundingBox!, half = new THREE.Vector3(), c = new THREE.Vector3();
+  bb.getSize(half).multiplyScalar(0.5); bb.getCenter(c);
+  const r = Math.min(half.x, half.y, half.z) * 0.999;
+  const inner = new THREE.Box3(c.clone().sub(half).addScalar(r), c.clone().add(half).subScalar(r));
+  const h = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+  const sm = (t: number) => t * t * (3 - 2 * t);
+  const L = (a: number, b: number, t: number) => a + (b - a) * t;
+  const noise = (x: number, y: number, z: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = sm(x - xi), yf = sm(y - yi), zf = sm(z - zi);
+    return L(L(L(h(xi, yi, zi), h(xi + 1, yi, zi), xf), L(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), xf), yf),
+      L(L(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), xf), L(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), xf), yf), zf);
+  };
+  const v = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i), p.getY(i), p.getZ(i));
+    const dir = v.clone().sub(inner.clampPoint(v, q));
+    if (dir.lengthSq() < 1e-12) dir.set(0, 1, 0); else dir.normalize();
+    const n = noise(v.x * freq, v.y * freq, v.z * freq) * 0.7 + noise(v.x * freq * 2.3 + 5, v.y * freq * 2.3, v.z * freq * 2.3) * 0.3;
+    v.addScaledVector(dir, (n - 0.5) * 2 * amp);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g.toNonIndexed();
 }
 
 // ---------------------------------------------------------------- sky
@@ -133,7 +167,7 @@ function makeSky() {
       void main(){
         vec4 w = uInvVP * vec4(vNdc, 1.0, 1.0); vec3 d = normalize(w.xyz / w.w - uCamPos);
         float h = d.y;
-        vec3 zenith = vec3(0.47, 0.64, 0.82), horizon = vec3(0.98, 0.87, 0.72), ground = vec3(0.78, 0.76, 0.66);
+        vec3 zenith = vec3(0.47, 0.64, 0.82), horizon = vec3(0.98, 0.87, 0.72), ground = vec3(0.93, 0.86, 0.74);
         vec3 c = mix(horizon, zenith, pow(smoothstep(0.0, 0.75, h), 0.7));
         c = mix(c, ground, smoothstep(0.0, -0.08, h));
         float s = max(dot(d, normalize(uSunDir)), 0.0);
@@ -316,6 +350,8 @@ export function buildScene(d: Derived): BuiltScene {
   // skirting boards along each room's net outline, broken at door openings
   const trimGeos: THREE.BufferGeometry[] = [];
   const SK_T = 0.014, SK_H = 0.08;
+  const tileGeos: THREE.BufferGeometry[] = [];
+  const TILE_T = 0.008, TILE_H = 1.15; // glazed wall tiles in tiled rooms (finish layer, not wall)
   for (const r of d.rooms) {
     const net = r.net;
     for (let i = 0; i < net.length; i++) {
@@ -330,6 +366,16 @@ export function buildScene(d: Derived): BuiltScene {
         if (off > 0.3) continue;
         gaps.push([Math.min(a, b), Math.max(a, b)]);
       }
+      const tiled = r.spec.floor === 'tile';
+      if (tiled) {
+        // tiled rooms get a glazed wainscot instead of skirting; it also breaks at low windows
+        for (const o of d.openings) {
+          if (o.spec.type !== 'window' || o.spec.sill <= 0 || o.spec.sill >= TILE_H || !o.rooms.includes(r.spec.id)) continue;
+          const a = dot(sub(o.p0, p), dir), b = dot(sub(o.p1, p), dir);
+          if (Math.abs(dot(sub(o.centre, p), inward)) > 0.3) continue;
+          gaps.push([Math.min(a, b), Math.max(a, b)]);
+        }
+      }
       gaps.sort((x, y) => x[0] - y[0]);
       let cur = 0;
       const runs: [number, number][] = [];
@@ -338,9 +384,16 @@ export function buildScene(d: Derived): BuiltScene {
       for (const [a, b] of runs) {
         if (b - a < 0.02) continue;
         const p0 = add(p, scale(dir, a)), p1 = add(p, scale(dir, b));
-        trimGeos.push(prism([p0, p1, add(p1, scale(inward, SK_T)), add(p0, scale(inward, SK_T))], 0, SK_H));
+        if (tiled) tileGeos.push(worldUV(prism([p0, p1, add(p1, scale(inward, TILE_T)), add(p0, scale(inward, TILE_T))], 0, TILE_H)));
+        else trimGeos.push(prism([p0, p1, add(p1, scale(inward, SK_T)), add(p0, scale(inward, SK_T))], 0, SK_H));
       }
     }
+  }
+
+  if (tileGeos.length) {
+    const tm = new THREE.Mesh(mergeSimple(tileGeos), M.wallTile);
+    tm.receiveShadow = true; tm.castShadow = false;
+    scene.add(tm);
   }
 
   // ---- doors and windows
@@ -523,9 +576,14 @@ export function buildScene(d: Derived): BuiltScene {
     const hedges: THREE.BufferGeometry[] = [];
     const hy = bm.minY - 7.5;
     const gapA = Math.min(pathPoly[0][0], pathPoly[1][0]) - 0.3, gapB = Math.max(pathPoly[0][0], pathPoly[1][0]) + 0.3;
-    hedges.push(worldUV(planBox((bm.minX - 6 + gapA) / 2, hy, gapA - (bm.minX - 6), 0.7, -0.03, 1.1)));
-    hedges.push(worldUV(planBox((gapB + bm.maxX + 6) / 2, hy, bm.maxX + 6 - gapB, 0.7, -0.03, 1.1)));
-    hedges.push(worldUV(planBox(bm.minX - 6.35, (hy + bm.maxY + 6) / 2, 0.7, bm.maxY + 6 - hy, -0.03, 1.1)));
+    const hedgeBox = (x: number, y: number, w: number, dd: number) => {
+      const g = new THREE.BoxGeometry(w, 1.13, dd, Math.max(2, Math.round(w / 0.25)), 5, Math.max(2, Math.round(dd / 0.25)));
+      g.translate(...planToWorld(x, y, 1.13 / 2 - 0.03));
+      return worldUV(lumpy(g, 0.08, 2.7));
+    };
+    hedges.push(hedgeBox((bm.minX - 6 + gapA) / 2, hy, gapA - (bm.minX - 6), 0.7));
+    hedges.push(hedgeBox((gapB + bm.maxX + 6) / 2, hy, bm.maxX + 6 - gapB, 0.7));
+    hedges.push(hedgeBox(bm.minX - 6.35, (hy + bm.maxY + 6) / 2, 0.7, bm.maxY + 6 - hy));
     const hm = new THREE.Mesh(mergeSimple(hedges), M.hedge); hm.castShadow = true; hm.receiveShadow = true;
     outdoor.add(hm);
     // trees: deterministic ring, keeping the approach to the door clear
@@ -540,12 +598,13 @@ export function buildScene(d: Derived): BuiltScene {
       const hgt = 4 + ((i * 13) % 7) * 0.7;
       const tg = new THREE.CylinderGeometry(0.1, 0.16, hgt * 0.55, 8); tg.translate(...planToWorld(x, y, hgt * 0.275));
       trunks.push(tg.toNonIndexed());
-      for (let k = 0; k < 3; k++) {
-        const g = new THREE.IcosahedronGeometry(1, 1);
-        const s = hgt * (0.3 - k * 0.05);
-        g.scale(s * 1.1, s * 0.9, s * 1.1);
-        g.translate(...planToWorld(x + Math.cos(k * 2.1 + i) * 0.6, y + Math.sin(k * 2.1 + i) * 0.6, hgt * (0.62 + k * 0.13)));
-        (k % 2 ? crowns2 : crowns).push(g.toNonIndexed());
+      for (let k = 0; k < 6; k++) {
+        const g = new THREE.IcosahedronGeometry(1, 3);
+        const s = hgt * (0.26 - k * 0.022);
+        g.scale(s * 1.1, s * 0.85, s * 1.1);
+        const a2 = k * 2.4 + i, rr = k === 0 ? 0 : 0.5 + 0.35 * (k % 2);
+        g.translate(...planToWorld(x + Math.cos(a2) * rr * s, y + Math.sin(a2) * rr * s, hgt * (0.6 + k * 0.06)));
+        (k % 2 ? crowns2 : crowns).push(worldUV(lumpy(g, s * 0.14, 1.3 / s)));
       }
       made++;
     }
@@ -599,11 +658,13 @@ export function buildScene(d: Derived): BuiltScene {
     pl.position.set(...planToWorld(lampF.spec.at[0], lampF.spec.at[1], lampF.spec.size[2] - 0.2));
     scene.add(pl);
   }
-  const hallC = d.roomById.get('hall')?.centroid;
-  if (hallC) {
-    const hl = new THREE.RectAreaLight('#ffe9cf', 2.4, 0.6, 0.6);
-    hl.position.set(...planToWorld(hallC[0], hallC[1], H - 0.01));
-    hl.lookAt(...planToWorld(hallC[0], hallC[1], 0));
+  // ceiling panels in the two rooms with little daylight
+  for (const [id, power] of [['hall', 2.4], ['bath', 2.6]] as const) {
+    const c = d.roomById.get(id)?.centroid;
+    if (!c) continue;
+    const hl = new THREE.RectAreaLight('#ffe9cf', power, 0.6, 0.6);
+    hl.position.set(...planToWorld(c[0], c[1], H - 0.01));
+    hl.lookAt(...planToWorld(c[0], c[1], 0));
     scene.add(hl);
   }
 
@@ -615,8 +676,10 @@ export function buildScene(d: Derived): BuiltScene {
   const edgeObj = buildTimed(edges, edgeMat);
   edgeObj.renderOrder = 4;
   scene.add(planObj, pencilObj, edgeObj);
-  const labelMesh = buildLabels(labels);
-  scene.add(labelMesh);
+  // dimension and sheet text is depth-tested (walls hide it like they hide its lines); room names draw on top
+  const labelMesh = buildLabels(labels.filter((l) => !l.onTop));
+  const roomLabelMesh = buildLabels(labels.filter((l) => l.onTop), 0.006, true);
+  scene.add(labelMesh, roomLabelMesh);
   const sky = makeSky();
   scene.add(sky);
 
@@ -745,21 +808,34 @@ function drawRoomLabels(d: Derived, labels: Label[]) {
   d.rooms.forEach((r, i) => {
     // most open spot in the room: maximise clearance from walls and furniture
     const pieces = d.furniture.filter((f) => f.spec.room === r.spec.id && !f.spec.flat);
+    const big = r.clear[0] > 2;
+    // size: as large as the room allows (long names shrink to fit 70 % of the clear width)
+    const EM = 0.76; // average advance per character, in ems, including letter spacing
+    const size = Math.min(big ? 0.24 : 0.17, (Math.min(r.clear[0], r.clear[1]) * 0.7) / (r.spec.label.length * EM));
+    const halfW = (r.spec.label.length * EM * size) / 2 + 0.08;
+    const top = size * 1.45, bottom = size * 1.15; // name above the anchor, area below
+    // obstacles: furniture, door swings into this room
+    const swings = d.openings.filter((o) => o.spec.type === 'door' && o.hinge && (o.spec.swingInto ?? o.rooms[0]) === r.spec.id).map((o) => doorSwingPolygon(o));
+    const obstacles = [...pieces.map((f) => f.footprint), ...swings];
+    // best anchor: the whole text box clear of walls and obstacles, then close to the room centre
     let best: Vec2 = r.centroid, bestScore = -Infinity;
     const xs = r.net.map((p) => p[0]), ys = r.net.map((p) => p[1]);
     for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.05) for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.05) {
-      const p: Vec2 = [x, y];
-      if (!pointInPolygon(p, r.net)) continue;
-      let m = distToPolygonBoundary(p, r.net) * 1.2;
-      for (const f of pieces) m = Math.min(m, pointInPolygon(p, f.footprint) ? -1 : distToPolygonBoundary(p, f.footprint));
-      const score = m - dist(p, r.centroid) * 0.08;
-      if (score > bestScore) { bestScore = score; best = p; }
+      let m = Infinity;
+      for (let u = -1; u <= 1.0001 && m > -1; u += 0.25) for (let v = 0; v <= 1.0001; v += 0.5) {
+        const q: Vec2 = [x + u * halfW, y - bottom + v * (top + bottom)];
+        if (!pointInPolygon(q, r.net)) { m = -1; break; }
+        m = Math.min(m, distToPolygonBoundary(q, r.net));
+        for (const ob of obstacles) m = Math.min(m, pointInPolygon(q, ob) ? -1 : distToPolygonBoundary(q, ob));
+      }
+      const score = Math.min(m, 0.6) - dist([x, y], r.centroid) * 0.04;
+      if (score > bestScore) { bestScore = score; best = [x, y]; }
     }
-    const big = r.net.length && r.clear[0] > 2;
-    const size = big ? 0.24 : 0.17;
     const ta = t0 + ((t1 - t0) * i) / n, tb = t0 + ((t1 - t0) * (i + 0.8)) / n;
-    labels.push({ text: big ? r.spec.label : r.spec.label, at: [best[0], best[1] + size * 0.75], size, pen: [ta, ta + (tb - ta) * 0.7], weight: 600, spacing: 0.14, group: 0 });
-    labels.push({ text: `${fmt(r.spec.expect.netArea)} m²`, at: [best[0], best[1] - size * 0.55], size: size * 0.72, pen: [ta + (tb - ta) * 0.7, tb], weight: 400, group: 0, italic: true });
+    // room names belong to the drawing layer: drawn on top so a table top never hides half a word
+    const z = undefined, onTop = true;
+    labels.push({ text: r.spec.label, at: [best[0], best[1] + size * 0.75], size, pen: [ta, ta + (tb - ta) * 0.7], weight: 600, spacing: 0.14, group: 0, z, onTop });
+    labels.push({ text: `${fmt(r.spec.expect.netArea)} m²`, at: [best[0], best[1] - size * 0.55], size: size * 0.72, pen: [ta + (tb - ta) * 0.7, tb], weight: 400, group: 0, italic: true, z, onTop });
   });
 }
 

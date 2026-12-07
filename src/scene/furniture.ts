@@ -2,6 +2,7 @@
 // (front faces -y), z up; [-w/2, w/2] x [-d/2, d/2] x [0, h]. Every part is placed through the plan
 // helpers, so nothing here converts axes by hand.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { DerivedFurniture } from '../plan/derive';
 import type { Vec2 } from '../plan/types';
 import { add, rotate } from '../plan/geom';
@@ -47,15 +48,22 @@ class Builder {
   }
   blob(cx: number, cy: number, z: number, rx: number, rz: number, mat: MatKey, seed: number, o: Partial<Part> = {}) {
     const [px, py] = this.toPlan(cx, cy);
-    const g = new THREE.IcosahedronGeometry(1, 1);
+    // welded sphere so the surface stays closed; smooth, shrink-only lumps keep it inside rx/rz
+    const g0 = new THREE.IcosahedronGeometry(1, 3);
+    g0.deleteAttribute('normal'); g0.deleteAttribute('uv');
+    const g = mergeVertices(g0, 1e-5);
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
-      const j = -Math.abs(Math.sin(i * 12.9898 + seed * 78.233)) * 0.08;
-      p.setXYZ(i, p.getX(i) * rx * (1 + j), p.getY(i) * rz * (1 + j), p.getZ(i) * rx * (1 + j));
+      const x = p.getX(i), y = p.getY(i), zz = p.getZ(i);
+      const n = Math.sin(x * 4.1 + seed * 1.7) * Math.sin(y * 3.7 + seed * 2.3) * Math.sin(zz * 4.3 + seed * 0.9);
+      const j = -0.09 * (0.5 + 0.5 * n);
+      p.setXYZ(i, x * rx * (1 + j), y * rz * (1 + j), zz * rx * (1 + j));
     }
     g.computeVertexNormals();
     g.translate(...planToWorld(px, py, z));
-    this.parts.push({ geo: g.toNonIndexed(), mat, edges: false, ...o });
+    const ng = g.toNonIndexed();
+    ng.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(ng.getAttribute('position').count * 2), 2));
+    this.parts.push({ geo: ng, mat, edges: false, ...o });
   }
   /** a ring: outer rounded rect minus inner rounded rect, with an inner floor */
   ring(outer: Vec2[], inner: Vec2[], z0: number, z1: number, floorZ: number, mat: MatKey) {

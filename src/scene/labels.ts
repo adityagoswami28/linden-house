@@ -16,11 +16,15 @@ export interface Label {
   group?: number;
   italic?: boolean;
   color?: string;
+  /** height above the floor (default: just above the paper) */
+  z?: number;
+  /** drawn without depth test, over the model (room names) */
+  onTop?: boolean;
 }
 
 const FONT = '"Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif';
 
-export function buildLabels(labels: Label[], lift = 0.006): THREE.Mesh {
+export function buildLabels(labels: Label[], lift = 0.006, onTop = false): THREE.Mesh {
   const PX = 72; // canvas pixels per text-height unit
   const pad = 8;
   const meas = document.createElement('canvas').getContext('2d')!;
@@ -71,7 +75,7 @@ export function buildLabels(labels: Label[], lift = 0.006): THREE.Mesh {
     ];
     corners.forEach(([lx, ly, u, v], k) => {
       const px = l.at[0] + lx * cs - ly * sn, py = l.at[1] + lx * sn + ly * cs;
-      pos.push(...planToWorld(px, py, lift));
+      pos.push(...planToWorld(px, py, l.z ?? lift));
       uv.push(u / W, 1 - v / H);
       pen.push(l.pen[0], l.pen[1]);
       local.push(k === 0 || k === 3 ? 0 : 1, l.group ?? 1);
@@ -107,9 +111,10 @@ export function buildLabels(labels: Label[], lift = 0.006): THREE.Mesh {
       }`,
     transparent: true,
     depthWrite: false,
+    depthTest: !onTop,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
+  mesh.renderOrder = onTop ? 6 : 2;
   return mesh;
 }

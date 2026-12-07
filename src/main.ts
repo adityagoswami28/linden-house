@@ -418,9 +418,9 @@ async function boot() {
   for (const [o, v, f] of flags) { o.visible = v; o.frustumCulled = f; }
   lastDoor = -1;
   if (walkParam) {
-    const [x, y, yaw] = walkParam.split(',').map(Number);
+    const [x, y, yaw, pitch = 0] = walkParam.split(',').map(Number); // ?walk=x,y,yaw[,pitch] in plan metres / degrees
     update(1);
-    enterWalk({ x, y, heading: (yaw * Math.PI) / 180, pitch: 0 });
+    enterWalk({ x, y, heading: (yaw * Math.PI) / 180, pitch: (pitch * Math.PI) / 180 });
     applyWalkCamera();
     render();
   } else {

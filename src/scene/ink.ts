@@ -71,6 +71,12 @@ ${NOISE}`)
       .replace('#include <dithering_fragment>', `
 {
   vec3 lit = gl_FragColor.rgb;
+  ${opts.outdoor ? `{ // outdoor: large-scale colour drift so lawns and crowns are not one flat swatch, then
+    // aerial haze toward the sky's horizon colour with distance from the flat (soft horizon)
+    float macro = inkNoise(vInkWP.xz * 0.09) * 0.6 + inkNoise(vInkWP.xz * 0.31 + 7.0) * 0.4;
+    lit *= 0.86 + 0.26 * macro;
+    float far = smoothstep(25.0, 160.0, length(vInkWP.xz - vec2(5.0, -3.5)));
+    lit = mix(lit, vec3(0.93, 0.86, 0.74), far * 0.85); }` : ''}
   ${opts.penWall ? `{ vec2 pp = vec2(vInkWP.x, -vInkWP.z); float along = clamp(dot(pp - vAxis.xy, vAxis.zw), 0.0, 1.0);
     if (mix(vPen.x, vPen.y, along) > uPen) discard; }` : ''}
   ${opts.penAt !== undefined ? 'if (uPenAt > uPen) discard;' : ''}
@@ -91,7 +97,7 @@ ${NOISE}`)
   ${opts.wallAO ? `if (gl_FrontFacing) { float ao = 0.72 + 0.28 * smoothstep(0.0, 0.35, vInkWP.y) * (0.85 + 0.15 * smoothstep(0.0, 0.25, ${2.6.toFixed(2)} - vInkWP.y));
     col *= mix(ao, 1.0, k); }` : ''}
   ${opts.outdoor ? '' : `float edge = 1.0 - abs(k * 2.0 - 1.0); edge = edge * edge * edge;
-  col += vec3(0.95, 0.5, 0.22) * edge * 0.55 * uGlow;`}
+  col += vec3(0.95, 0.55, 0.28) * edge * 0.28 * uGlow;`}
   gl_FragColor.rgb = col;
 }
 #include <dithering_fragment>`);

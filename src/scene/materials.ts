@@ -39,13 +39,13 @@ export function oakTextures() {
     while (y < S) {
       const L = (0.9 + r() * 1.1) * px;
       const x = col * plankW;
-      const hue = 28 + r() * 8, sat = 38 + r() * 14, lig = 52 + r() * 12;
+      const hue = 29 + r() * 5, sat = 34 + r() * 8, lig = 50 + r() * 7;
       g.fillStyle = `hsl(${hue} ${sat}% ${lig}%)`;
       g.fillRect(x, y, plankW, L);
       // grain
       for (let k = 0; k < 26; k++) {
         const gx = x + r() * plankW;
-        g.strokeStyle = `hsla(${hue - 4} ${sat + 10}% ${lig - 18 - r() * 10}% / ${0.08 + r() * 0.16})`;
+        g.strokeStyle = `hsla(${hue - 4} ${sat + 8}% ${lig - 14 - r() * 8}% / ${0.06 + r() * 0.12})`;
         g.lineWidth = 0.6 + r() * 1.6;
         g.beginPath();
         g.moveTo(gx, y);
@@ -54,13 +54,13 @@ export function oakTextures() {
         g.stroke();
       }
       // knots
-      if (r() < 0.25) {
+      if (r() < 0.12) {
         const kx = x + plankW * (0.2 + r() * 0.6), ky = y + L * r();
         g.fillStyle = `hsla(${hue - 6} 45% ${lig - 28}% / 0.5)`;
         g.beginPath(); g.ellipse(kx, ky, 2 + r() * 3, 5 + r() * 6, 0, 0, Math.PI * 2); g.fill();
       }
       // seams
-      g.fillStyle = 'rgba(40,24,10,0.55)';
+      g.fillStyle = 'rgba(40,24,10,0.4)';
       g.fillRect(x, y, plankW, 1.5);
       g.fillRect(x, y, 1.2, L);
       const rv = 120 + r() * 50;
@@ -74,6 +74,72 @@ export function oakTextures() {
   const map = setScale(tex(c), M);
   const rough = setScale(tex(rc, false), M);
   return { map, rough };
+}
+
+/** long-grain timber for furniture: straight streaks along u, slow colour drift, a few flecks */
+export function woodTexture(base: [number, number, number], seed: number, metres = 0.9) {
+  const S = 512;
+  const [c, g] = canvas(S, S);
+  const r = rng(seed);
+  const [h, sat, l] = base;
+  g.fillStyle = `hsl(${h} ${sat}% ${l}%)`; g.fillRect(0, 0, S, S);
+  // broad bands
+  for (let k = 0; k < 14; k++) {
+    const y = r() * S, w = 10 + r() * 50;
+    g.fillStyle = `hsla(${h + (r() - 0.5) * 4} ${sat}% ${l + (r() - 0.5) * 10}% / 0.35)`;
+    g.fillRect(0, y, S, w); g.fillRect(0, y - S, S, w);
+  }
+  // fine grain lines, gently wavy, wrapping vertically so the texture tiles
+  for (let k = 0; k < 260; k++) {
+    const y0 = r() * S, amp = 0.5 + r() * 4, f = (Math.round(1 + r() * 3) * 2 * Math.PI) / S, ph = r() * 6;
+    g.strokeStyle = `hsla(${h - 3} ${sat + 8}% ${l - 12 - r() * 14}% / ${0.05 + r() * 0.14})`;
+    g.lineWidth = 0.5 + r() * 1.3;
+    for (const dy of [0, -S, S]) {
+      g.beginPath();
+      for (let x = 0; x <= S; x += 8) g.lineTo(x, y0 + dy + Math.sin(x * f + ph) * amp);
+      g.stroke();
+    }
+  }
+  return setScale(tex(c), metres);
+}
+
+/** plaster: soft low-frequency mottling plus a very faint fine grain (no speckle) */
+export function plasterTexture(base: string, seed: number, metres = 2.0) {
+  const S = 512;
+  const [c, g] = canvas(S, S);
+  const r = rng(seed);
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 220; k++) {
+    const x = r() * S, y = r() * S, rad = 20 + r() * 70;
+    const light = r() > 0.5;
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+      const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rad);
+      gr.addColorStop(0, light ? 'rgba(255,255,255,0.022)' : 'rgba(90,80,65,0.016)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x + dx - rad, y + dy - rad, rad * 2, rad * 2);
+    }
+  }
+  for (let k = 0; k < S * S * 0.08; k++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '0,0,0'},${r() * 0.018})`; g.fillRect(r() * S, r() * S, 1, 1); }
+  return setScale(tex(c), metres);
+}
+
+/** glazed wall tiles, 200 x 100 mm, half-bond, off-white with a slight per-tile shift */
+export function wallTileTexture() {
+  const S = 512, M = 0.8; // canvas covers 0.8 m: 4 x 8 tiles
+  const [c, g] = canvas(S, S);
+  const r = rng(61);
+  g.fillStyle = '#cfcac0'; g.fillRect(0, 0, S, S);
+  const tw = S / 4, th = S / 8, j = 2;
+  for (let row = 0; row < 8; row++) for (let col = -1; col < 5; col++) {
+    const x = col * tw + (row % 2 ? tw / 2 : 0), y = row * th;
+    const l = 93 + r() * 3;
+    g.fillStyle = `hsl(${180 + r() * 20} 14% ${l}%)`;
+    g.fillRect(x + j, y + j, tw - 2 * j, th - 2 * j);
+    const gr = g.createLinearGradient(x, y, x, y + th);
+    gr.addColorStop(0, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.04)');
+    g.fillStyle = gr; g.fillRect(x + j, y + j, tw - 2 * j, th - 2 * j);
+  }
+  return setScale(tex(c), M);
 }
 
 export function tileTextures() {

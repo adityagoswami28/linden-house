@@ -34,6 +34,7 @@ export class WalkController {
   /** advance by dt seconds (clamped to 0.05 and sub-stepped) */
   step(dtIn: number, input: WalkInput) {
     const dt = Math.min(0.05, Math.max(0, dtIn));
+    if (!(dt > 1e-6)) return; // a zero-length frame (same timestamp twice) must not divide by zero below
     const sub = 4;
     for (let i = 0; i < sub; i++) this.substep(dt / sub, input);
   }
