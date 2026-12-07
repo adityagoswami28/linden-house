@@ -1,0 +1,13 @@
+Build the scroll-to-walk apartment website described in BRIEF.md in this folder. Read BRIEF.md and reports/"Floor plan to walkable 3D.md" before writing any code, then work through the brief's order of work.
+
+In short: the page opens on a top-down ink floor plan of an apartment. As the reader scrolls, a pen sketches the plan, the walls stand up, the camera swings smoothly from straight-down to eye level while materials and light sweep over the line drawing, and the reader can then walk around inside. The plan on screen is the real 3D model, and every wall, door, window and piece of furniture is generated from data/plan.json (metres), so the 3D is exactly to the scale of the plan.
+
+Done when all of these hold and are shown in your output:
+1. `npm run verify` exits 0 and you have printed its table with PASS on every row: plan data, openings, furniture, built walls equal plan outlines within 1 mm, top-down render vs plan SVG under 0.5% pixel difference, screenshots non-blank, camera continuity over 200 scroll steps, scripted walk through every door, health (no console errors, build passes, draw-call budget).
+2. You have opened every screenshot in artifacts/ and written one line per image in REVIEW.md saying what it shows and any defect, and you have printed REVIEW.md.
+3. A reviewer that did not write the code has compared the top-down capture and each room view against data/plan.json, and you have printed its report with no open item marked "wrong against plan".
+4. REPORT.md exists and you have printed it: how to run, the final verify table, assumptions, what was not checked, and what is still off, worst first.
+
+Constraints: three@0.187.0 exactly with WebGLRenderer; static files, no backend; assets made in code or CC0 and stored in the repo; work only inside this folder. Do not delete a check, loosen a limit or edit the plan to get a pass; if a check is wrong, say so in PROGRESS.md and fix it honestly. Commit after each step of the brief and keep PROGRESS.md current.
+
+Choose the next action by fixing the first failing row of the verify table, then by the worst defect in REVIEW.md. If a row still fails after two rounds of fixes, change the approach. Make reasonable assumptions and record them instead of asking. Stop early only if you are blocked on something only I can provide, or a row still fails after three different approaches; in that case print the verify table and say what is failing and why.

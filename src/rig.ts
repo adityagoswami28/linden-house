@@ -1,0 +1,201 @@
+// Everything on screen is a pure function of one progress number p in [0, 1].
+// This module holds the timeline windows and the camera path. Plan coordinates: [x, y, height].
+export type V3 = [number, number, number];
+
+export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+export const ss = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const DEG = Math.PI / 180;
+
+export const T = {
+  pen: [0.02, 0.25] as const,
+  cut: [0.24, 0.42] as const,
+  tilt: [0.19, 0.6] as const,
+  fov: [0.24, 0.62] as const,
+  anno: [0.33, 0.45] as const,
+  scan: [0.4, 0.62] as const,
+  sky: [0.44, 0.6] as const,
+  handoff: [0.55, 0.71] as const,
+  door: [0.69, 0.78] as const,
+  walk: [0.6, 1.0] as const,
+  walkButton: 0.97,
+};
+
+export interface RigContext {
+  aspect: number;
+  wallHeight: number;
+  eye: number;
+  /** sheet bounds in plan metres */
+  sheet: { minX: number; minY: number; maxX: number; maxY: number };
+  /** what must fit across on narrow screens */
+  core: { minX: number; minY: number; maxX: number; maxY: number };
+  apartmentCentre: [number, number];
+  /** walk-in path: points at eye height */
+  path: [number, number][];
+  /** heading keys (degrees, plan, CCW from east) against p, and pitch keys (degrees) */
+  headingKeys: [number, number][];
+  pitchKeys: [number, number][];
+  doorOutside: [number, number];
+}
+
+export interface CameraPose {
+  pos: V3; // plan x, plan y, height
+  dir: V3; // unit, plan components + up
+  fov: number; // vertical, degrees
+  near: number;
+  far: number;
+}
+
+// ---------------------------------------------------------------- path helpers
+/** centripetal Catmull-Rom through points, sampled densely and re-parameterised by arc length */
+export function buildPath(pts: [number, number][], samplesPerSeg = 64) {
+  const P = [pts[0], ...pts, pts[pts.length - 1]].map(([x, y]) => [x, y] as [number, number]);
+  // extrapolate ends so the curve starts/ends along the first/last segment
+  P[0] = [2 * pts[0][0] - pts[1][0], 2 * pts[0][1] - pts[1][1]];
+  const n = pts.length;
+  P[n + 1] = [2 * pts[n - 1][0] - pts[n - 2][0], 2 * pts[n - 1][1] - pts[n - 2][1]];
+  const out: [number, number][] = [];
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+    const tj = (a: [number, number], b: [number, number], t: number) => t + Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]), 0.5);
+    const t0 = 0, t1 = tj(p0, p1, t0), t2 = tj(p1, p2, t1), t3 = tj(p2, p3, t2);
+    for (let k = 0; k < samplesPerSeg; k++) {
+      const t = t1 + ((t2 - t1) * k) / samplesPerSeg;
+      const A = (a: [number, number], b: [number, number], ta: number, tb: number): [number, number] => {
+        const u = (tb - t) / (tb - ta || 1), v = (t - ta) / (tb - ta || 1);
+        return [a[0] * u + b[0] * v, a[1] * u + b[1] * v];
+      };
+      const A1 = A(p0, p1, t0, t1), A2 = A(p1, p2, t1, t2), A3 = A(p2, p3, t2, t3);
+      const B1 = A(A1, A2, t0, t2), B2 = A(A2, A3, t1, t3);
+      out.push(A(B1, B2, t1, t2));
+    }
+  }
+  out.push(pts[n - 1]);
+  const cum = [0];
+  for (let i = 1; i < out.length; i++) cum.push(cum[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+  const total = cum[cum.length - 1];
+  return {
+    total,
+    at(s: number): [number, number] {
+      const d = clamp01(s) * total;
+      let lo = 0, hi = cum.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] < d) lo = m; else hi = m; }
+      const t = (d - cum[lo]) / (cum[hi] - cum[lo] || 1);
+      return [lerp(out[lo][0], out[hi][0], t), lerp(out[lo][1], out[hi][1], t)];
+    },
+  };
+}
+
+/** piecewise smoothstep interpolation between keys [p, value] */
+export function keyed(keys: [number, number][], p: number) {
+  if (p <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (p <= keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], ss(keys[i - 1][0], keys[i][0], p));
+  }
+  return keys[keys.length - 1][1];
+}
+
+/** piecewise-linear interpolation between keys [p, value] */
+export function keyedLinear(keys: [number, number][], p: number) {
+  if (p <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (p <= keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], (p - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]));
+  }
+  return keys[keys.length - 1][1];
+}
+
+function dirFrom(headingDeg: number, pitchDeg: number): V3 {
+  const h = headingDeg * DEG, pt = pitchDeg * DEG;
+  return [Math.cos(h) * Math.cos(pt), Math.sin(h) * Math.cos(pt), Math.sin(pt)];
+}
+
+function normalize(v: V3): V3 { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+
+// ---------------------------------------------------------------- the rig
+export function makeRig(ctx: RigContext) {
+  const path = buildPath(ctx.path);
+  const portrait = ctx.aspect < 1;
+  const sheetW = ctx.sheet.maxX - ctx.sheet.minX, sheetH = ctx.sheet.maxY - ctx.sheet.minY;
+  const coreW = ctx.core.maxX - ctx.core.minX, coreH = ctx.core.maxY - ctx.core.minY;
+  const frame0 = portrait ? Math.max(coreH, coreW / ctx.aspect) * 1.04 : Math.max(sheetH, sheetW / ctx.aspect) * 1.04;
+  const sheetC: V3 = portrait
+    ? [(ctx.core.minX + ctx.core.maxX) / 2, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0]
+    : [(ctx.sheet.minX + ctx.sheet.maxX) / 2, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0];
+  const aptC: V3 = [ctx.apartmentCentre[0], ctx.apartmentCentre[1], 0.6];
+  const doorT: V3 = [ctx.doorOutside[0], ctx.doorOutside[1], 1.3];
+  const frameMid = portrait ? 11 / ctx.aspect * 0.55 : 10.5;
+  const frameEnd = portrait ? 6.5 : 5.2;
+  const walkFov = portrait ? 74 : 60;
+
+  function aerial(p: number) {
+    const tilt = ss(T.tilt[0], T.tilt[1], p);
+    const pitch = lerp(89.5, 27, tilt);
+    const fovT = ss(T.fov[0], T.fov[1], p);
+    const fov = Math.exp(lerp(Math.log(2), Math.log(46), fovT));
+    const a = ss(0.2, 0.46, p), b = ss(0.42, 0.64, p);
+    const frame = lerp(lerp(frame0, frameMid, a), frameEnd, b);
+    const target = lerp3(lerp3(sheetC, aptC, a), doorT, b);
+    const dist = frame / 2 / Math.tan((fov * DEG) / 2);
+    const pr = pitch * DEG;
+    const pos: V3 = [target[0], target[1] - dist * Math.cos(pr), target[2] + dist * Math.sin(pr)];
+    const dir = normalize([target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]]);
+    return { pos, dir, fov, dist };
+  }
+
+  function walk(p: number) {
+    const s = ss(T.walk[0], T.walk[1], p);
+    const [x, y] = path.at(s);
+    const heading = keyed(ctx.headingKeys, p);
+    const pitch = keyed(ctx.pitchKeys, p);
+    return { pos: [x, y, ctx.eye] as V3, dir: dirFrom(heading, pitch), fov: walkFov };
+  }
+
+  function camera(p: number): CameraPose {
+    const w = ss(T.handoff[0], T.handoff[1], p);
+    const A = aerial(p);
+    let pos = A.pos, dir = A.dir, fov = A.fov;
+    if (w > 0) {
+      const W = walk(p);
+      pos = lerp3(A.pos, W.pos, w);
+      dir = normalize(lerp3(A.dir, W.dir, w));
+      fov = lerp(A.fov, W.fov, w);
+    }
+    // re-fit clip planes: the long lens needs a far-away near plane for depth precision
+    const h = pos[2];
+    const near = Math.max(0.05, Math.min(h * 0.5, (h - 4) * 0.7));
+    const far = Math.max(120, Math.hypot(pos[0] - aptC[0], pos[1] - aptC[1], pos[2]) + 250);
+    return { pos, dir, fov, near, far };
+  }
+
+  return { camera, aerial, walk, path, frame0 };
+}
+
+export interface Beats {
+  pen: number;
+  cut: number;
+  anno: number;
+  scan: number;
+  sky: number;
+  door: number;
+  glow: number;
+}
+
+/** scalar timeline values for a progress p (cut needs the camera height) */
+export function beats(p: number, camHeight: number, wallHeight: number): Beats {
+  const pen = clamp01((p - T.pen[0]) / (T.pen[1] - T.pen[0]));
+  let cut = lerp(1.2, wallHeight - 0.002, ss(T.cut[0], T.cut[1], p));
+  if (camHeight < wallHeight - 0.5) cut = 100; // below the ceiling: nothing is cut any more
+  const sweep = ss(T.scan[0], T.scan[1], p);
+  // the front moves slowly across the building and quickly through empty ground
+  const scan = keyedLinear([[0, -40], [0.22, -2], [0.82, 12.5], [1, 50]], sweep);
+  return {
+    pen: p >= T.pen[1] ? 10 : pen,
+    cut,
+    anno: 1 - ss(T.anno[0], T.anno[1], p),
+    scan: p >= T.scan[1] ? 1000 : scan,
+    sky: ss(T.sky[0], T.sky[1], p),
+    door: ss(T.door[0], T.door[1], p),
+    glow: sweep > 0 && sweep < 1 ? 1 : 0,
+  };
+}

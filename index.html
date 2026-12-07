@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Flat 3, Linden Court — a plan you can walk into</title>
+    <meta name="description" content="An ink floor plan that draws itself, stands up, and lets you walk inside. Built to scale from one plan file." />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="c" aria-label="Floor plan of Flat 3, Linden Court, becoming a walkable 3D model"></canvas>
+    <div id="track" aria-hidden="true"></div>
+
+    <div id="hud">
+      <header id="intro">
+        <p class="kicker">Drawing A-101</p>
+        <h1>Flat 3, Linden Court</h1>
+        <p class="lede">A one-bedroom garden flat, 65 m². Scroll and the plan draws itself, stands up and lets you in.</p>
+      </header>
+      <div id="hint"><span>Scroll</span><i></i></div>
+      <nav id="rail" aria-hidden="true">
+        <ol>
+          <li data-at="0">Paper</li>
+          <li data-at="0.05">The pen</li>
+          <li data-at="0.27">Standing up</li>
+          <li data-at="0.42">Coming alive</li>
+          <li data-at="0.66">Arriving</li>
+        </ol>
+        <div class="bar"><b></b></div>
+      </nav>
+      <div id="readout" aria-hidden="true"></div>
+      <button id="walkBtn" type="button">Walk inside</button>
+    </div>
+
+    <div id="walkUI" hidden>
+      <div id="crosshair"></div>
+      <div id="walkHelp">WASD or arrows to walk · mouse to look · Esc to pause</div>
+      <button id="pauseBtn" type="button" aria-label="Pause">❚❚</button>
+      <div id="stick"><div id="knob"></div></div>
+    </div>
+
+    <div id="pause" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <button id="resumeBtn" type="button">Resume</button>
+        <button id="backBtn" type="button" class="ghost">Back to the plan</button>
+      </div>
+    </div>
+
+    <div id="loader"><span>Drawing…</span></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

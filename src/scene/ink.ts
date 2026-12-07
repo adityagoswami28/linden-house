@@ -1,0 +1,143 @@
+// The ink look. Every surface is a fully lit MeshStandardMaterial from the first frame; one set of
+// shared uniforms mixes it toward paper and ink. Moving those uniforms is the whole "coming alive"
+// effect, so no material, light count or transparency flag ever changes during the scroll.
+import * as THREE from 'three';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+
+// Colours are sRGB (applied after tone mapping and colour-space conversion).
+export const PAPER = new THREE.Vector3(0.953, 0.937, 0.902);
+export const INK = new THREE.Vector3(0.11, 0.105, 0.095);
+export const PAPER_CSS = '#f3efe6';
+export const INK_CSS = '#1c1b18';
+
+export const inkUniforms = {
+  uScan: { value: -100 }, // x position of the sweep front (world x = plan x)
+  uScanW: { value: 1.4 }, // half width of the soft front
+  uPen: { value: 0 }, // pen progress, 0..1 (pen times are in the same units)
+  uPaper: { value: PAPER },
+  uInk: { value: INK },
+  uCut: { value: new THREE.Vector3(0.16, 0.15, 0.14) }, // section-cut colour once materials are on
+  uSky: { value: 0 }, // paper -> sky / outdoor materials
+  uAnno: { value: 1 }, // annotations and sheet furniture visibility
+  uEdges: { value: 1 }, // 3D edge line visibility multiplier
+  uGlow: { value: 1 }, // warm glow on the scan front (0 with reduced motion)
+};
+
+export interface InkOptions {
+  /** back faces render as the section cut (walls) */
+  poche?: boolean;
+  /** the poché is drawn by the pen along the wall axis (needs aPen, aAxis attributes) */
+  penWall?: boolean;
+  /** ink amount follows uSky instead of the scan (outdoor things) */
+  outdoor?: boolean;
+  /** draw as plain paper, no hatching (outdoor) */
+  plain?: boolean;
+  /** fake ambient occlusion near floor and ceiling (walls) */
+  wallAO?: boolean;
+  /** pen reveal for whole objects: reveal when uPen passes aPenObj (furniture etc.) via uniform */
+  penAt?: number;
+}
+
+const NOISE = /* glsl */ `
+float inkHash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float inkNoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.0-2.0*f);
+  return mix(mix(inkHash(i),inkHash(i+vec2(1,0)),u.x), mix(inkHash(i+vec2(0,1)),inkHash(i+vec2(1,1)),u.x), u.y); }
+float inkLine(float x, float halfw){ float d = abs(fract(x + 0.5) - 0.5); float w = fwidth(x);
+  return (1.0 - smoothstep(halfw, halfw + w, d)) * (1.0 - smoothstep(0.18, 0.45, w)); }
+`;
+
+export function inkify<T extends THREE.Material>(mat: T, opts: InkOptions = {}): T {
+  const key = `ink:${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}`;
+  const penAt = { value: opts.penAt ?? 0 };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, inkUniforms, { uPenAt: penAt });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vInkWP; varying vec3 vInkWN;
+${opts.penWall ? 'attribute vec2 aPen; attribute vec4 aAxis; varying vec2 vPen; varying vec4 vAxis;' : ''}`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+{ vec4 iwp = vec4(transformed, 1.0); vec3 iwn = objectNormal;
+#ifdef USE_INSTANCING
+  iwp = instanceMatrix * iwp; iwn = mat3(instanceMatrix) * iwn;
+#endif
+  iwp = modelMatrix * iwp; vInkWP = iwp.xyz; vInkWN = normalize(mat3(modelMatrix) * iwn); }
+${opts.penWall ? 'vPen = aPen; vAxis = aAxis;' : ''}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vInkWP; varying vec3 vInkWN;
+uniform float uScan, uScanW, uPen, uSky, uGlow, uPenAt; uniform vec3 uPaper, uInk, uCut;
+${opts.penWall ? 'varying vec2 vPen; varying vec4 vAxis;' : ''}
+${NOISE}`)
+      .replace('#include <dithering_fragment>', `
+{
+  vec3 lit = gl_FragColor.rgb;
+  ${opts.penWall ? `{ vec2 pp = vec2(vInkWP.x, -vInkWP.z); float along = clamp(dot(pp - vAxis.xy, vAxis.zw), 0.0, 1.0);
+    if (mix(vPen.x, vPen.y, along) > uPen) discard; }` : ''}
+  ${opts.penAt !== undefined ? 'if (uPenAt > uPen) discard;' : ''}
+  vec3 N = normalize(vInkWN) * (gl_FrontFacing ? 1.0 : -1.0);
+  float k = ${opts.outdoor ? '1.0 - uSky' : 'smoothstep(uScan - uScanW, uScan + uScanW, vInkWP.x)'};
+  float grain = (inkNoise(vInkWP.xz * 31.0 + vInkWP.y * 17.0) - 0.5) * 0.03;
+  vec3 paperLook = uPaper + grain;
+  ${opts.plain ? '' : `
+  float shade = dot(N, normalize(vec3(-0.5, 0.62, 0.6)));
+  float vert = 1.0 - smoothstep(0.5, 0.8, abs(N.y));
+  float h1 = inkLine((vInkWP.x * 0.7 + vInkWP.y + vInkWP.z * 0.7) * 16.0, 0.09);
+  float h2 = inkLine((vInkWP.x * 0.7 - vInkWP.y - vInkWP.z * 0.7) * 16.0, 0.08);
+  float hatch = vert * (h1 * smoothstep(0.45, 0.0, shade) + h2 * smoothstep(0.05, -0.45, shade));
+  paperLook = mix(paperLook, uInk, clamp(hatch, 0.0, 1.0) * 0.55);`}
+  vec3 inkLook = gl_FrontFacing ? paperLook : uInk;
+  vec3 col = mix(lit, inkLook, k);
+  ${opts.poche ? 'if (!gl_FrontFacing) col = mix(uCut, uInk, k);' : ''}
+  ${opts.wallAO ? `if (gl_FrontFacing) { float ao = 0.72 + 0.28 * smoothstep(0.0, 0.35, vInkWP.y) * (0.85 + 0.15 * smoothstep(0.0, 0.25, ${2.6.toFixed(2)} - vInkWP.y));
+    col *= mix(ao, 1.0, k); }` : ''}
+  ${opts.outdoor ? '' : `float edge = 1.0 - abs(k * 2.0 - 1.0); edge = edge * edge * edge;
+  col += vec3(0.95, 0.5, 0.22) * edge * 0.55 * uGlow;`}
+  gl_FragColor.rgb = col;
+}
+#include <dithering_fragment>`);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+/** Patch a LineMaterial: per-segment pen times, width factor and fade group. */
+export function inkLineMaterial(params: { color?: THREE.ColorRepresentation; linewidth: number; depthTest?: boolean; clip?: THREE.Plane[] }) {
+  const m = new LineMaterial({
+    color: params.color ?? INK_CSS,
+    linewidth: params.linewidth,
+    transparent: true,
+    depthWrite: false,
+    depthTest: params.depthTest ?? true,
+    worldUnits: false,
+  });
+  m.toneMapped = false;
+  if (params.clip) m.clippingPlanes = params.clip;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, inkUniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('attribute vec3 instanceEnd;', `attribute vec3 instanceEnd;
+attribute vec2 instancePen; attribute vec2 instanceMeta;
+varying float vPenT; varying float vWX; varying vec2 vMeta;`)
+      .replace('float aspect = resolution.x / resolution.y;', `float aspect = resolution.x / resolution.y;
+vPenT = position.y < 0.5 ? instancePen.x : instancePen.y;
+vWX = (modelMatrix * vec4(position.y < 0.5 ? instanceStart : instanceEnd, 1.0)).x;
+vMeta = instanceMeta;`)
+      .replace('offset *= linewidth;', 'offset *= linewidth * instanceMeta.x;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('uniform float linewidth;', `uniform float linewidth;
+uniform float uPen, uScan, uScanW, uAnno, uEdges;
+varying float vPenT; varying float vWX; varying vec2 vMeta;`)
+      .replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', `
+if (vPenT > uPen) discard;
+float kk = smoothstep(uScan - uScanW, uScan + uScanW, vWX);
+float g = vMeta.y;
+float fade = g < 0.5 ? kk : (g < 1.5 ? uAnno : (g < 2.5 ? kk * uEdges : uAnno * 0.55));
+alpha *= fade;
+if (alpha < 0.004) discard;
+gl_FragColor = vec4( diffuseColor.rgb, alpha );`);
+  };
+  m.customProgramCacheKey = () => 'inkline';
+  return m;
+}
+
+export const LINE_GROUP = { plan: 0, anno: 1, edge: 2, pencil: 3 } as const;

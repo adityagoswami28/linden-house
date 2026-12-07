@@ -1,0 +1,804 @@
+// Builds the whole scene from the derived plan. Nothing is placed by eye: every position comes
+// from data/plan.json through derive().
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import type { Derived, DerivedOpening, DerivedWall } from '../plan/derive';
+import { cutWallPolygons, wallPieces } from '../plan/derive';
+import type { Vec2 } from '../plan/types';
+import { add, cross, dist, distToPolygonBoundary, dot, leftOf, norm, pointInPolygon, scale, sub } from '../plan/geom';
+import { planToWorld } from '../plan/axes';
+import { flat, planBox, planUV1, prism } from './prism';
+import { inkLineMaterial, inkUniforms, INK_CSS, LINE_GROUP } from './ink';
+import { LineSet, PenSchedule, handDraw, type P3 } from './lines';
+import { buildLabels, type Label } from './labels';
+import { buildFurniture, mergeSimple, type MatKey } from './furniture';
+import {
+  backdropTexture, fabricTexture, grassTexture, noiseTexture, oakTextures, pavingTexture, rugTexture, std, tileTextures, worldUV,
+} from './materials';
+
+export const PEN = new PenSchedule({
+  walls_ext: [0.0, 0.27],
+  walls_int: [0.27, 0.38],
+  doors: [0.38, 0.47],
+  windows: [0.47, 0.55],
+  furniture: [0.55, 0.8],
+  dims: [0.8, 0.91],
+  labels: [0.88, 1.0],
+});
+
+const W3 = (p: Vec2, h: number): P3 => planToWorld(p[0], p[1], h);
+
+export interface BuiltScene {
+  scene: THREE.Scene;
+  cutPlane: THREE.Plane;
+  wallMeshes: THREE.Mesh[];
+  furnitureGroups: { id: string; meshes: THREE.Mesh[] }[];
+  frontDoor: { pivot: THREE.Object3D; openAngle: number };
+  sun: THREE.DirectionalLight;
+  lines: { plan: THREE.Object3D; pencil: THREE.Object3D; edges: THREE.Object3D; materials: THREE.Material[] };
+  labels: THREE.Mesh;
+  sky: THREE.Mesh;
+  outdoor: THREE.Object3D;
+  ceilings: THREE.Object3D;
+  sheet: { minX: number; minY: number; maxX: number; maxY: number };
+  core: { minX: number; minY: number; maxX: number; maxY: number };
+  topMaterial: THREE.ShaderMaterial;
+  /** furniture part bounding data for the built-scene check */
+  furnitureParts: { id: string; accessory: boolean; positions: Float32Array }[];
+}
+
+// ---------------------------------------------------------------- union boundary of polygons
+type Edge = { a: Vec2; b: Vec2; owner: number };
+export function unionBoundary(polys: { poly: Vec2[]; owner: number }[]): Edge[] {
+  const key = (p: Vec2) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`;
+  const map = new Map<string, Edge[]>();
+  const all: Edge[] = [];
+  for (const { poly, owner } of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const e = { a: poly[i], b: poly[(i + 1) % poly.length], owner };
+      if (dist(e.a, e.b) < 1e-6) continue;
+      all.push(e);
+      const k = `${key(e.a)}>${key(e.b)}`;
+      const l = map.get(k) ?? []; l.push(e); map.set(k, l);
+    }
+  }
+  return all.filter((e) => !map.has(`${key(e.b)}>${key(e.a)}`));
+}
+
+function wallAlong(w: DerivedWall, p: Vec2) { return Math.min(1, Math.max(0, dot(sub(p, w.a), w.dir) / w.length)); }
+
+// ---------------------------------------------------------------- materials
+function makeMaterials(clip: THREE.Plane[]) {
+  const oak = oakTextures();
+  const tile = tileTextures();
+  const plaster = noiseTexture('#ece7de', 0.05, 1.5, 4);
+  const wood = noiseTexture('#a77a4c', 0.12, 0.6, 8);
+  const walnutT = noiseTexture('#6b4a33', 0.12, 0.6, 9);
+  const stoneT = noiseTexture('#ddd7cc', 0.1, 0.5, 12);
+  const base = { clip };
+  const furniture: Record<MatKey, THREE.MeshStandardMaterial> = {
+    sofa: std({ ...base, map: fabricTexture('#62786c', 0.2, 5), roughness: 0.95 }),
+    armchair: std({ ...base, map: fabricTexture('#b8693f', 0.2, 6), roughness: 0.95 }),
+    cushion: std({ ...base, map: fabricTexture('#6f8679', 0.18, 7), roughness: 0.95 }),
+    oak: std({ ...base, map: wood, roughness: 0.55 }),
+    walnut: std({ ...base, map: walnutT, roughness: 0.5 }),
+    white: std({ ...base, color: '#f1eee8', roughness: 0.45 }),
+    sage: std({ ...base, color: '#8d9c84', roughness: 0.55 }),
+    stone: std({ ...base, map: stoneT, roughness: 0.3 }),
+    black: std({ ...base, color: '#262422', roughness: 0.45, metalness: 0.5 }),
+    steel: std({ ...base, color: '#c9c8c4', roughness: 0.25, metalness: 1.0 }),
+    brass: std({ ...base, color: '#b8924f', roughness: 0.3, metalness: 1.0 }),
+    ceramic: std({ ...base, color: '#f7f5f0', roughness: 0.12 }),
+    linen: std({ ...base, map: fabricTexture('#eee8dc', 0.15, 13), roughness: 0.95 }),
+    duvet: std({ ...base, map: fabricTexture('#d9cdb8', 0.15, 14), roughness: 0.95 }),
+    throw: std({ ...base, map: fabricTexture('#9a4f36', 0.12, 15), roughness: 0.95 }),
+    leaf: std({ ...base, color: '#4c6a38', roughness: 0.75 }),
+    pot: std({ ...base, color: '#b4694b', roughness: 0.8 }),
+    shade: std({ ...base, color: '#f4e9d4', roughness: 0.9, emissive: '#ffcf8a', emissiveIntensity: 0.55 }),
+    books: std({ ...base, color: '#ffffff', roughness: 0.8 }),
+    rug: std({ ...base, map: rugTexture(), roughness: 1 }),
+    mirror: std({ ...base, color: '#dfe6e8', roughness: 0.02, metalness: 1 }),
+  };
+  furniture.books.vertexColors = true;
+  const oakFloor = std({ ...base, map: oak.map, roughnessMap: oak.rough, roughness: 0.7 });
+  const tileFloor = std({ ...base, map: tile.map, roughness: 0.35 });
+  const wall = std({ clip, map: plaster, roughness: 0.92, side: THREE.DoubleSide, poche: true, penWall: true, wallAO: true });
+  wall.shadowSide = THREE.BackSide;
+  const ceiling = std({ clip, color: '#f6f3ee', roughness: 0.95, wallAO: false });
+  ceiling.shadowSide = THREE.DoubleSide;
+  const trim = std({ clip, color: '#f4f1ec', roughness: 0.5 });
+  const frame = std({ clip, color: '#2b2a28', roughness: 0.5, metalness: 0.3 });
+  const doorLeaf = std({ clip, map: wood, roughness: 0.5 });
+  const frontDoorLeaf = std({ clip, color: '#2f4b46', roughness: 0.45 });
+  const glass = std({ clip, color: '#cfe3ea', roughness: 0.04, transparent: true, opacity: 0.16, envMapIntensity: 1.5, polygonOffset: false });
+  glass.depthWrite = false;
+  const grass = std({ map: grassTexture(), roughness: 1, outdoor: true, plain: true, polygonOffset: false });
+  const paving = std({ map: pavingTexture(), roughness: 0.85, outdoor: true, plain: true });
+  const bark = std({ color: '#5a4636', roughness: 0.9, outdoor: true, plain: true });
+  const foliage = std({ color: '#5d7a42', roughness: 0.85, outdoor: true, plain: true });
+  const foliage2 = std({ color: '#7a8f4c', roughness: 0.85, outdoor: true, plain: true });
+  const hedge = std({ color: '#4f6a3b', roughness: 0.9, outdoor: true, plain: true });
+  return { furniture, oakFloor, tileFloor, wall, ceiling, trim, frame, doorLeaf, frontDoorLeaf, glass, grass, paving, bark, foliage, foliage2, hedge };
+}
+
+// ---------------------------------------------------------------- sky
+function makeSky() {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uInvVP: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3() }, ...inkUniforms },
+    vertexShader: /* glsl */ `varying vec2 vNdc; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, 0.99999, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform mat4 uInvVP; uniform vec3 uCamPos; uniform vec3 uSunDir; uniform float uSky; uniform vec3 uPaper;
+      varying vec2 vNdc;
+      void main(){
+        vec4 w = uInvVP * vec4(vNdc, 1.0, 1.0); vec3 d = normalize(w.xyz / w.w - uCamPos);
+        float h = d.y;
+        vec3 zenith = vec3(0.47, 0.64, 0.82), horizon = vec3(0.98, 0.87, 0.72), ground = vec3(0.78, 0.76, 0.66);
+        vec3 c = mix(horizon, zenith, pow(smoothstep(0.0, 0.75, h), 0.7));
+        c = mix(c, ground, smoothstep(0.0, -0.08, h));
+        float s = max(dot(d, normalize(uSunDir)), 0.0);
+        c += vec3(1.0, 0.72, 0.42) * (pow(s, 12.0) * 0.35 + pow(s, 400.0) * 1.2);
+        gl_FragColor = vec4(mix(uPaper, c, uSky), 1.0);
+      }`,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const m = new THREE.Mesh(g, mat);
+  m.frustumCulled = false;
+  m.renderOrder = -1000;
+  return m;
+}
+
+// ---------------------------------------------------------------- floor AO map (soft contact shading)
+function floorAO(d: Derived) {
+  const b = d.bounds, PX = 100;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(b.w * PX); c.height = Math.ceil(b.h * PX);
+  const g = c.getContext('2d')!;
+  const tp = (p: Vec2): [number, number] => [(p[0] - b.minX) * PX, (b.maxY - p[1]) * PX];
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+  const poly = (pts: Vec2[], fill: string, blur: number, grow = 0) => {
+    g.save(); g.filter = `blur(${blur}px)`; g.fillStyle = fill; g.strokeStyle = fill; g.lineWidth = grow * 2;
+    g.beginPath(); pts.forEach((p, i) => { const [x, y] = tp(p); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); g.fill(); if (grow) g.stroke(); g.restore();
+  };
+  // wall contact: darken a band along every wall outline
+  for (const w of d.walls) poly(w.outline, 'rgba(60,50,40,0.55)', 9, 4);
+  for (const f of d.furniture) {
+    if (f.spec.flat) continue;
+    const h = f.spec.size[2];
+    const raised = ['sofa', 'armchair', 'bed', 'wardrobe', 'counter', 'fridge', 'bookcase', 'bathtub', 'toilet', 'plant', 'dresser'].includes(f.spec.type);
+    poly(f.footprint, raised ? 'rgba(40,32,25,0.75)' : 'rgba(40,32,25,0.35)', raised ? 7 : 12, raised ? 3 : 6);
+    void h;
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.channel = 1;
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+// ---------------------------------------------------------------- the builder
+export function buildScene(d: Derived): BuiltScene {
+  RectAreaLightUniformsLib.init();
+  const H = d.wallHeight;
+  const scene = new THREE.Scene();
+  const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), d.cutHeight);
+  const clip = [cutPlane];
+  const M = makeMaterials(clip);
+  const aoMap = floorAO(d);
+  M.oakFloor.aoMap = aoMap; M.oakFloor.aoMapIntensity = 1;
+  M.tileFloor.aoMap = aoMap; M.tileFloor.aoMapIntensity = 1;
+
+  const lineMat = inkLineMaterial({ linewidth: 1, clip });
+  const pencilMat = inkLineMaterial({ linewidth: 1, color: '#8d8a83' });
+  const edgeMat = inkLineMaterial({ linewidth: 1, clip });
+  const planLines = new LineSet();
+  const pencil = new LineSet();
+  const edges = new LineSet();
+  const labels: Label[] = [];
+
+  // ---- wall pen windows: exterior walls in plan order, then interior, proportional to length
+  const wallPen = new Map<string, [number, number]>();
+  for (const [phase, kind] of [['walls_ext', 'exterior'], ['walls_int', 'interior']] as const) {
+    const ws = d.walls.filter((w) => w.spec.kind === kind);
+    const total = ws.reduce((s, w) => s + w.length, 0);
+    const [t0, t1] = PEN.window(phase);
+    let acc = 0;
+    for (const w of ws) { wallPen.set(w.spec.id, [t0 + (acc / total) * (t1 - t0), t0 + ((acc + w.length) / total) * (t1 - t0)]); acc += w.length; }
+  }
+  const penAt = (w: DerivedWall, p: Vec2) => { const [a, b] = wallPen.get(w.spec.id)!; return a + wallAlong(w, p) * (b - a); };
+
+  // ---- walls: one mesh per wall, merged pieces, with pen attributes for the poché
+  const wallMeshes: THREE.Mesh[] = [];
+  for (const w of d.walls) {
+    const geos = wallPieces(d, w).map((pc) => prism(pc.polygon, pc.bottom, pc.top));
+    const g = mergeSimple(geos);
+    const n = g.getAttribute('position').count;
+    const pen = new Float32Array(n * 2), axis = new Float32Array(n * 4);
+    const [pa, pb] = wallPen.get(w.spec.id)!;
+    for (let i = 0; i < n; i++) {
+      pen[i * 2] = pa; pen[i * 2 + 1] = pb;
+      axis.set([w.a[0], w.a[1], w.dir[0] / w.length, w.dir[1] / w.length], i * 4);
+    }
+    g.setAttribute('aPen', new THREE.BufferAttribute(pen, 2));
+    g.setAttribute('aAxis', new THREE.BufferAttribute(axis, 4));
+    worldUV(g);
+    const mesh = new THREE.Mesh(g, M.wall);
+    mesh.name = `wall:${w.spec.id}`;
+    mesh.userData.wallId = w.spec.id;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+    wallMeshes.push(mesh);
+  }
+
+  // ---- plan outline strokes (cut at 1.2 m) and pencil underlay
+  const cutPolys = cutWallPolygons(d);
+  const owners = d.walls.map((w) => w.spec.id);
+  const cutEdges = unionBoundary(cutPolys.map((c) => ({ poly: c.polygon, owner: owners.indexOf(c.wallId) })));
+  for (const e of cutEdges) {
+    const w = d.walls[e.owner];
+    const phase = w.spec.kind === 'exterior' ? 'walls_ext' : 'walls_int';
+    const ta = penAt(w, e.a), tb = penAt(w, e.b);
+    const pts: P3[] = [W3(e.a, 0.004), W3(e.b, 0.004)];
+    planLines.add({ pts, phase, group: LINE_GROUP.plan, width: w.spec.kind === 'exterior' ? 2.2 : 1.7, wobble: 0.006, seed: e.owner * 13 + Math.round(e.a[0] * 7), taper: true, times: [ta, tb] });
+    pencil.add({ pts: [W3(e.a, 0.002), W3(e.b, 0.002)], phase: 'walls_ext', group: LINE_GROUP.pencil, width: 1, at: 0 });
+  }
+
+  // ---- analytic 3D wall edges
+  const fullEdges = unionBoundary(d.walls.map((w, i) => ({ poly: w.outline, owner: i })));
+  const floorEdges = unionBoundary(cutWallPolygons(d, 0.01).map((c) => ({ poly: c.polygon, owner: owners.indexOf(c.wallId) })));
+  const edgeTimes = (owner: number, a: Vec2, b: Vec2) => { const w = d.walls[owner]; return [penAt(w, a), penAt(w, b)] as [number, number]; };
+  const addEdge = (a: P3, b: P3, times: [number, number], width = 1.1) => edges.add({ pts: [a, b], phase: 'walls_ext', group: LINE_GROUP.edge, width, times });
+  for (const e of fullEdges) addEdge(W3(e.a, H), W3(e.b, H), edgeTimes(e.owner, e.a, e.b));
+  for (const e of floorEdges) addEdge(W3(e.a, 0), W3(e.b, 0), edgeTimes(e.owner, e.a, e.b));
+  // vertical edges where the full outline turns
+  {
+    const outV = new Map<string, { p: Vec2; dirs: Vec2[]; owner: number }>();
+    const k = (p: Vec2) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`;
+    for (const e of fullEdges) {
+      const dvec = norm(sub(e.b, e.a));
+      for (const [p, dd] of [[e.a, dvec], [e.b, scale(dvec, -1)]] as [Vec2, Vec2][]) {
+        const v = outV.get(k(p)) ?? { p, dirs: [], owner: e.owner };
+        v.dirs.push(dd); outV.set(k(p), v);
+      }
+    }
+    for (const v of outV.values()) {
+      if (v.dirs.length === 2 && Math.abs(cross(v.dirs[0], v.dirs[1])) < 1e-6) continue; // straight
+      const t = penAt(d.walls[v.owner], v.p);
+      addEdge(W3(v.p, 0), W3(v.p, H), [t, t]);
+    }
+  }
+  // opening edges: jambs, heads, sills
+  for (const w of d.walls) for (const o of w.openings) {
+    const ht = w.thickness / 2;
+    const s = o.spec;
+    const t = penAt(w, o.centre);
+    const faces = [scale(w.normal, ht), scale(w.normal, -ht)];
+    const bottom = s.sill;
+    for (const f of faces) {
+      for (const p of [o.p0, o.p1]) addEdge(W3(add(p, f), bottom), W3(add(p, f), s.head), [t, t]);
+      addEdge(W3(add(o.p0, f), s.head), W3(add(o.p1, f), s.head), [t, t]);
+      if (bottom > 0) addEdge(W3(add(o.p0, f), bottom), W3(add(o.p1, f), bottom), [t, t]);
+    }
+    for (const p of [o.p0, o.p1]) {
+      addEdge(W3(add(p, faces[0]), s.head), W3(add(p, faces[1]), s.head), [t, t]);
+      if (bottom > 0) addEdge(W3(add(p, faces[0]), bottom), W3(add(p, faces[1]), bottom), [t, t]);
+    }
+  }
+
+  // ---- floors (+ thresholds under door openings), ceilings, skirting
+  const floors = new THREE.Group();
+  for (const r of d.rooms) {
+    const g = planUV1(flat(r.net, 0), d.bounds);
+    const m = new THREE.Mesh(g, r.spec.floor === 'tile' ? M.tileFloor : M.oakFloor);
+    m.receiveShadow = true;
+    m.name = `floor:${r.spec.id}`;
+    floors.add(m);
+  }
+  for (const o of d.openings) {
+    if (o.spec.type === 'window') continue;
+    const room = d.roomById.get(o.spec.swingInto ?? o.rooms[0])!;
+    const g = planUV1(flat(o.footprint, 0), d.bounds);
+    const m = new THREE.Mesh(g, room.spec.floor === 'tile' ? M.tileFloor : M.oakFloor);
+    m.receiveShadow = true;
+    floors.add(m);
+  }
+  scene.add(floors);
+  const ceilings = new THREE.Group();
+  for (const r of d.rooms) {
+    const m = new THREE.Mesh(flat(r.net, H, 'down'), M.ceiling);
+    m.castShadow = true; m.receiveShadow = true;
+    ceilings.add(m);
+  }
+  scene.add(ceilings);
+
+  // skirting boards along each room's net outline, broken at door openings
+  const trimGeos: THREE.BufferGeometry[] = [];
+  const SK_T = 0.014, SK_H = 0.08;
+  for (const r of d.rooms) {
+    const net = r.net;
+    for (let i = 0; i < net.length; i++) {
+      const p = net[i], q = net[(i + 1) % net.length];
+      const L = dist(p, q), dir = norm(sub(q, p)), inward = leftOf(dir);
+      const gaps: [number, number][] = [];
+      for (const o of d.openings) {
+        if (o.spec.type === 'window' && o.spec.sill > 0) continue;
+        if (!o.rooms.includes(r.spec.id)) continue;
+        const a = dot(sub(o.p0, p), dir), b = dot(sub(o.p1, p), dir);
+        const off = Math.abs(dot(sub(o.centre, p), inward));
+        if (off > 0.3) continue;
+        gaps.push([Math.min(a, b), Math.max(a, b)]);
+      }
+      gaps.sort((x, y) => x[0] - y[0]);
+      let cur = 0;
+      const runs: [number, number][] = [];
+      for (const [a, b] of gaps) { if (a > cur) runs.push([cur, a]); cur = Math.max(cur, b); }
+      if (cur < L) runs.push([cur, L]);
+      for (const [a, b] of runs) {
+        if (b - a < 0.02) continue;
+        const p0 = add(p, scale(dir, a)), p1 = add(p, scale(dir, b));
+        trimGeos.push(prism([p0, p1, add(p1, scale(inward, SK_T)), add(p0, scale(inward, SK_T))], 0, SK_H));
+      }
+    }
+  }
+
+  // ---- doors and windows
+  const frameGeos: THREE.BufferGeometry[] = [];
+  const glassGeos: THREE.BufferGeometry[] = [];
+  const leafGeos: THREE.BufferGeometry[] = [];
+  let frontDoor: BuiltScene['frontDoor'] | null = null;
+  const addObjEdges = (g: THREE.BufferGeometry, phase: string, width = 1, lift = 0.004) => {
+    const eg = new THREE.EdgesGeometry(g, 25);
+    const p = eg.getAttribute('position');
+    for (let i = 0; i < p.count; i += 2) edges.add({ pts: [[p.getX(i), p.getY(i), p.getZ(i)], [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]], phase, group: LINE_GROUP.edge, width, lift });
+  };
+  for (const w of d.walls) for (const o of w.openings) {
+    const s = o.spec;
+    const ht = w.thickness / 2;
+    const n = w.normal, dir = w.dir;
+    const at = (along: number, off: number): Vec2 => add(add(w.a, scale(dir, along)), scale(n, off));
+    const rect = (a0: number, a1: number, o0: number, o1: number): Vec2[] => [at(a0, o0), at(a1, o0), at(a1, o1), at(a0, o1)];
+    if (s.type === 'door' || s.type === 'opening') {
+      const LT = 0.02; // lining thickness
+      // jamb linings and head lining (inside the reveal)
+      const parts = [
+        prism(rect(o.s0, o.s0 + LT, -ht - 0.003, ht + 0.003), 0, s.head),
+        prism(rect(o.s1 - LT, o.s1, -ht - 0.003, ht + 0.003), 0, s.head),
+        prism(rect(o.s0, o.s1, -ht - 0.003, ht + 0.003), s.head - LT, s.head),
+      ];
+      // casings on both faces (exterior face of the front door too)
+      const CW = 0.065, CT = 0.012;
+      for (const sg of [1, -1]) {
+        const o0 = sg * ht, o1 = sg * (ht + CT);
+        parts.push(prism(rect(o.s0 - CW + LT, o.s0 + LT, Math.min(o0, o1), Math.max(o0, o1)), 0, s.head + CW - LT));
+        parts.push(prism(rect(o.s1 - LT, o.s1 + CW - LT, Math.min(o0, o1), Math.max(o0, o1)), 0, s.head + CW - LT));
+        parts.push(prism(rect(o.s0 - CW + LT, o.s1 + CW - LT, Math.min(o0, o1), Math.max(o0, o1)), s.head - LT, s.head + CW - LT));
+      }
+      for (const g of parts) { frameGeos.push(g); addObjEdges(g, 'doors', 0.8); }
+      if (s.type === 'door' && o.hinge && o.swingNormal && o.leafTip) {
+        // leaf, built closed in the opening along the swing-side face, then rotated about the hinge
+        const LW = s.width - 2 * LT - 0.006, LTk = 0.04, LH = s.head - LT - 0.008;
+        const along = norm(sub(o.leafTip, o.hinge)); // hinge -> free edge when closed
+        const into = o.swingNormal;
+        const hingeIn = add(o.hinge, scale(along, LT + 0.003));
+        // pivot-local plan polygon (relative to hinge point): leaf occupies from the face line back into the reveal
+        const poly: Vec2[] = [[0, 0], scale(along, LW), add(scale(along, LW), scale(into, -LTk)), scale(into, -LTk)];
+        const leafGeo = prism(poly, 0.008, 0.008 + LH);
+        const handle = planBox(...add(scale(along, LW - 0.07), scale(into, 0.03)), 0.12, 0.02, 0.98, 1.0, Math.atan2(along[1], along[0]));
+        const handle2 = planBox(...add(scale(along, LW - 0.07), scale(into, -LTk - 0.03)), 0.12, 0.02, 0.98, 1.0, Math.atan2(along[1], along[0]));
+        const g = mergeSimple([leafGeo]);
+        const pivot = new THREE.Object3D();
+        pivot.position.set(...planToWorld(hingeIn[0], hingeIn[1], 0));
+        const leafMesh = new THREE.Mesh(g, s.entrance ? M.frontDoorLeaf : M.doorLeaf);
+        leafMesh.castShadow = true; leafMesh.receiveShadow = true;
+        const handleMesh = new THREE.Mesh(mergeSimple([handle, handle2]), M.furniture.brass);
+        pivot.add(leafMesh, handleMesh);
+        // edges of the leaf ride with the pivot
+        const leafEdges = new LineSet();
+        const eg = new THREE.EdgesGeometry(g, 25);
+        const ep = eg.getAttribute('position');
+        for (let i = 0; i < ep.count; i += 2) leafEdges.add({ pts: [[ep.getX(i), ep.getY(i), ep.getZ(i)], [ep.getX(i + 1), ep.getY(i + 1), ep.getZ(i + 1)]], phase: 'doors', group: LINE_GROUP.edge, width: 1 });
+        pivot.add(leafEdges.build(PEN, edgeMat));
+        // open angle: rotate "along" onto "into" (plan CCW angle == world yaw)
+        const openAngle = Math.atan2(cross(along, into), dot(along, into));
+        pivot.rotation.y = s.entrance ? 0 : openAngle;
+        scene.add(pivot);
+        if (s.entrance) frontDoor = { pivot, openAngle };
+        // plan symbol: open leaf and swing arc
+        const hinge = o.hinge;
+        planLines.add({ pts: [W3(hinge, 0.004), W3(o.openTip!, 0.004)], phase: 'doors', group: LINE_GROUP.plan, width: 1.6, wobble: 0.003, seed: 3 });
+        const arc: P3[] = [];
+        const a0 = Math.atan2(along[1], along[0]);
+        for (let i = 0; i <= 24; i++) { const a = a0 + (openAngle * i) / 24; arc.push(W3(add(hinge, [Math.cos(a) * s.width, Math.sin(a) * s.width]), 0.004)); }
+        planLines.add({ pts: arc, phase: 'doors', group: LINE_GROUP.plan, width: 0.9 });
+      } else {
+        // cased opening: dashed overhead lines across the gap on both faces
+        for (const sg of [1, -1]) {
+          const y = sg * ht;
+          const n0 = 8;
+          for (let i = 0; i < n0; i += 2) {
+            const a0 = o.s0 + ((o.s1 - o.s0) * i) / n0, a1 = o.s0 + ((o.s1 - o.s0) * (i + 1)) / n0;
+            planLines.add({ pts: [W3(at(a0, y), 0.004), W3(at(a1, y), 0.004)], phase: 'doors', group: LINE_GROUP.plan, width: 0.8 });
+          }
+        }
+      }
+      continue;
+    }
+    // window: frame ring, mullions, glass, sills
+    const FD = 0.07, FP = 0.05;
+    const span = o.s1 - o.s0;
+    const nPanes = Math.max(1, Math.round(span / 1.1));
+    const parts: THREE.BufferGeometry[] = [
+      prism(rect(o.s0, o.s0 + FP, -FD / 2, FD / 2), s.sill, s.head),
+      prism(rect(o.s1 - FP, o.s1, -FD / 2, FD / 2), s.sill, s.head),
+      prism(rect(o.s0, o.s1, -FD / 2, FD / 2), s.head - FP, s.head),
+      prism(rect(o.s0, o.s1, -FD / 2, FD / 2), s.sill, s.sill + FP),
+    ];
+    for (let i = 1; i < nPanes; i++) {
+      const c = o.s0 + (span * i) / nPanes;
+      parts.push(prism(rect(c - FP / 2, c + FP / 2, -FD / 2, FD / 2), s.sill + FP, s.head - FP));
+    }
+    if (s.sill > 0) {
+      // interior sill board and exterior sill (which side is outside: away from the room)
+      const room = d.roomById.get(o.rooms[0])!;
+      const inSign = pointInPolygon(add(o.centre, scale(n, ht + 0.05)), room.net) ? 1 : -1;
+      parts.push(prism(rect(o.s0 - 0.03, o.s1 + 0.03, inSign * FD / 2, inSign * (ht + 0.035)).map((p) => p) as Vec2[], s.sill - 0.025, s.sill));
+      parts.push(prism(rect(o.s0 - 0.03, o.s1 + 0.03, -inSign * FD / 2, -inSign * (ht + 0.05)), s.sill - 0.04, s.sill - 0.01));
+    }
+    for (const g of parts) { frameGeos.push(g); addObjEdges(g, 'windows', 0.8); }
+    glassGeos.push(prism(rect(o.s0 + FP, o.s1 - FP, -0.004, 0.004), s.sill + FP, s.head - FP));
+    // plan symbol: lines across the gap on both faces and the glass, if the cut passes through the window
+    if (s.sill <= d.cutHeight && d.cutHeight < s.head) {
+      const y0 = s.sill + 0.003;
+      for (const off of [ht, -ht]) planLines.add({ pts: [W3(at(o.s0, off), y0), W3(at(o.s1, off), y0)], phase: 'windows', group: LINE_GROUP.plan, width: 1.2 });
+      planLines.add({ pts: [W3(at(o.s0, 0), y0), W3(at(o.s1, 0), y0)], phase: 'windows', group: LINE_GROUP.plan, width: 0.8 });
+      planLines.add({ pts: [W3(at(o.s0, FD / 2), y0), W3(at(o.s1, FD / 2), y0)], phase: 'windows', group: LINE_GROUP.plan, width: 0.6 });
+    }
+  }
+  const trimMesh = new THREE.Mesh(mergeSimple(trimGeos.map(worldUV)), M.trim);
+  trimMesh.castShadow = true; trimMesh.receiveShadow = true;
+  const frameMesh = new THREE.Mesh(mergeSimple(frameGeos.map(worldUV)), M.trim);
+  frameMesh.castShadow = true; frameMesh.receiveShadow = true;
+  const glassMesh = new THREE.Mesh(mergeSimple(glassGeos), M.glass);
+  glassMesh.renderOrder = 1;
+  scene.add(trimMesh, frameMesh, glassMesh);
+  void leafGeos;
+
+  // ---- furniture, merged per material
+  const byMat = new Map<MatKey, THREE.BufferGeometry[]>();
+  const furnitureParts: BuiltScene['furnitureParts'] = [];
+  for (const f of d.furniture) {
+    const parts = buildFurniture(f);
+    parts.forEach((pt, i) => {
+      let g = pt.mat === 'rug' ? rugUV(pt.geo, f) : worldUV(pt.geo);
+      if (pt.mat === 'books') {
+        const n = g.getAttribute('position').count;
+        const col = new Float32Array(n * 3);
+        const palette = ['#8c3b2e', '#2f4b5e', '#c9a24a', '#e8e1d3', '#4f6b4a', '#6d4c6b', '#1f1e1c', '#b5643f', '#9fb3b8'];
+        const c = new THREE.Color(palette[(i * 7 + f.spec.id.length) % palette.length]);
+        for (let k = 0; k < n; k++) col.set([c.r, c.g, c.b], k * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      }
+      const l = byMat.get(pt.mat) ?? []; l.push(g); byMat.set(pt.mat, l);
+      furnitureParts.push({ id: f.spec.id, accessory: !!pt.accessory, positions: g.getAttribute('position').array as Float32Array });
+      if (pt.edges !== false) addObjEdges(pt.geo, 'furniture', pt.mat === 'rug' ? 0.7 : 1);
+    });
+  }
+  const furnitureGroups: BuiltScene['furnitureGroups'] = [];
+  const furnRoot = new THREE.Group();
+  for (const [k, geos] of byMat) {
+    const g = mergeSimple(geos);
+    if (k === 'books') {
+      const cols = geos.map((x) => x.getAttribute('color').array as Float32Array);
+      const total = cols.reduce((s, a) => s + a.length, 0);
+      const buf = new Float32Array(total); let o2 = 0; for (const a of cols) { buf.set(a, o2); o2 += a.length; }
+      g.setAttribute('color', new THREE.BufferAttribute(buf, 3));
+    }
+    const m = new THREE.Mesh(g, M.furniture[k]);
+    m.castShadow = k !== 'rug'; m.receiveShadow = true;
+    m.name = `furniture:${k}`;
+    furnRoot.add(m);
+  }
+  scene.add(furnRoot);
+  furnitureGroups.push({ id: 'all', meshes: furnRoot.children as THREE.Mesh[] });
+
+  // ---- outdoor: ground, paths, terrace, hedges, trees
+  const outdoor = new THREE.Group();
+  const ground = new THREE.Mesh(worldUV(flat([[-300, -300], [300, -300], [300, 300], [-300, 300]], -0.03)), M.grass);
+  ground.receiveShadow = true;
+  outdoor.add(ground);
+  const front = d.openings.find((o) => o.spec.entrance)!;
+  const fw = d.wallById.get(front.wallId)!;
+  const outN = front.swingNormal ? scale(front.swingNormal, -1) : fw.normal; // away from the hall
+  const pathPoly: Vec2[] = [add(front.p0, scale(fw.dir, -0.25)), add(front.p1, scale(fw.dir, 0.25))];
+  const pathPoly2: Vec2[] = [...pathPoly, add(pathPoly[1], scale(outN, 7)), add(pathPoly[0], scale(outN, 7))];
+  const pave = (poly: Vec2[]) => worldUV(prism(poly, -0.03, -0.004));
+  const bm = d.bounds;
+  const terrace: Vec2[] = [[bm.minX - 2.8, bm.minY], [bm.minX, bm.minY], [bm.minX, bm.maxY], [bm.minX - 2.8, bm.maxY]];
+  const paving = new THREE.Mesh(mergeSimple([pave(pathPoly2), pave(terrace)]), M.paving);
+  paving.receiveShadow = true;
+  outdoor.add(paving);
+  {
+    const hedges: THREE.BufferGeometry[] = [];
+    const hy = bm.minY - 7.5;
+    const gapA = Math.min(pathPoly[0][0], pathPoly[1][0]) - 0.3, gapB = Math.max(pathPoly[0][0], pathPoly[1][0]) + 0.3;
+    hedges.push(worldUV(planBox((bm.minX - 6 + gapA) / 2, hy, gapA - (bm.minX - 6), 0.7, -0.03, 1.1)));
+    hedges.push(worldUV(planBox((gapB + bm.maxX + 6) / 2, hy, bm.maxX + 6 - gapB, 0.7, -0.03, 1.1)));
+    hedges.push(worldUV(planBox(bm.minX - 6.35, (hy + bm.maxY + 6) / 2, 0.7, bm.maxY + 6 - hy, -0.03, 1.1)));
+    const hm = new THREE.Mesh(mergeSimple(hedges), M.hedge); hm.castShadow = true; hm.receiveShadow = true;
+    outdoor.add(hm);
+    // trees: deterministic ring, keeping the approach to the door clear
+    const trunks: THREE.BufferGeometry[] = [], crowns: THREE.BufferGeometry[] = [], crowns2: THREE.BufferGeometry[] = [];
+    const cx = (bm.minX + bm.maxX) / 2, cy = (bm.minY + bm.maxY) / 2;
+    let made = 0;
+    for (let i = 0; made < 26 && i < 400; i++) {
+      const a = i * 2.39996, r = 13 + ((i * 37) % 23) * 1.3;
+      const x = cx + Math.cos(a) * r * 1.2, y = cy + Math.sin(a) * r;
+      if (y < bm.minY && Math.abs(x - front.centre[0]) < 7) continue;
+      if (x > bm.minX - 9 && x < bm.maxX + 4 && y > bm.minY - 5 && y < bm.maxY + 4) continue;
+      const hgt = 4 + ((i * 13) % 7) * 0.7;
+      const tg = new THREE.CylinderGeometry(0.1, 0.16, hgt * 0.55, 8); tg.translate(...planToWorld(x, y, hgt * 0.275));
+      trunks.push(tg.toNonIndexed());
+      for (let k = 0; k < 3; k++) {
+        const g = new THREE.IcosahedronGeometry(1, 1);
+        const s = hgt * (0.3 - k * 0.05);
+        g.scale(s * 1.1, s * 0.9, s * 1.1);
+        g.translate(...planToWorld(x + Math.cos(k * 2.1 + i) * 0.6, y + Math.sin(k * 2.1 + i) * 0.6, hgt * (0.62 + k * 0.13)));
+        (k % 2 ? crowns2 : crowns).push(g.toNonIndexed());
+      }
+      made++;
+    }
+    const tm = new THREE.Mesh(mergeSimple(trunks), M.bark); tm.castShadow = true;
+    const cm = new THREE.Mesh(mergeSimple(crowns), M.foliage); cm.castShadow = true;
+    const cm2 = new THREE.Mesh(mergeSimple(crowns2), M.foliage2); cm2.castShadow = true;
+    outdoor.add(tm, cm, cm2);
+  }
+  scene.add(outdoor);
+
+  // ---- sheet: dimensions, labels, border, title block, north arrow, scale bar
+  const sheet = { minX: bm.minX - 2.5, minY: bm.minY - 4.3, maxX: bm.maxX + 2.5, maxY: bm.maxY + 2.4 };
+  const core = { minX: bm.minX - 1.7, minY: bm.minY - 1.7, maxX: bm.maxX + 1.7, maxY: bm.maxY + 1.7 };
+  drawDimensions(d, planLines, labels);
+  drawRoomLabels(d, labels);
+  drawSheet(d, sheet, planLines, labels);
+
+  // ---- lights
+  const sunDirPlan = norm([-0.86, -0.5]);
+  const elev = 24 * (Math.PI / 180);
+  const target = planToWorld((bm.minX + bm.maxX) / 2, (bm.minY + bm.maxY) / 2, 0);
+  const sun = new THREE.DirectionalLight('#ffd9ad', 3.4);
+  const sp = planToWorld(sunDirPlan[0] * Math.cos(elev) * 40, sunDirPlan[1] * Math.cos(elev) * 40, Math.sin(elev) * 40);
+  sun.position.set(target[0] + sp[0], sp[1], target[2] + sp[2]);
+  sun.target.position.set(...target);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  const sc = sun.shadow.camera;
+  sc.left = -11; sc.right = 11; sc.top = 11; sc.bottom = -11; sc.near = 10; sc.far = 80;
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02;
+  scene.add(sun, sun.target);
+  const hemi = new THREE.HemisphereLight('#d6e4f2', '#a08a6c', 0.55);
+  scene.add(hemi);
+  // soft sky light through each window (no shadows), plus two lamps
+  for (const o of d.openings) {
+    if (o.spec.type !== 'window') continue;
+    const w = d.wallById.get(o.wallId)!;
+    const room = d.roomById.get(o.rooms[0])!;
+    const inN = pointInPolygon(add(o.centre, scale(w.normal, w.thickness / 2 + 0.05)), room.net) ? w.normal : scale(w.normal, -1);
+    const wdt = o.spec.width, hgt = o.spec.head - o.spec.sill;
+    const ra = new THREE.RectAreaLight('#fff1dc', o.spec.id === 'win_bath' ? 3 : 2.2, wdt, hgt);
+    const c = add(o.centre, scale(inN, w.thickness / 2 + 0.02));
+    ra.position.set(...planToWorld(c[0], c[1], (o.spec.sill + o.spec.head) / 2));
+    const look = add(c, inN);
+    ra.lookAt(...planToWorld(look[0], look[1], (o.spec.sill + o.spec.head) / 2));
+    scene.add(ra);
+  }
+  const lampF = d.furniture.find((f) => f.spec.type === 'floor_lamp');
+  if (lampF) {
+    const pl = new THREE.PointLight('#ffc98a', 1.6, 6, 2);
+    pl.position.set(...planToWorld(lampF.spec.at[0], lampF.spec.at[1], lampF.spec.size[2] - 0.2));
+    scene.add(pl);
+  }
+  const hallC = d.roomById.get('hall')?.centroid;
+  if (hallC) {
+    const hl = new THREE.RectAreaLight('#ffe9cf', 2.4, 0.6, 0.6);
+    hl.position.set(...planToWorld(hallC[0], hallC[1], H - 0.01));
+    hl.lookAt(...planToWorld(hallC[0], hallC[1], 0));
+    scene.add(hl);
+  }
+
+  // ---- line objects
+  const planObj = buildTimed(planLines, lineMat);
+  planObj.renderOrder = 3;
+  const pencilObj = pencil.build(PEN, pencilMat);
+  pencilObj.renderOrder = 2;
+  const edgeObj = buildTimed(edges, edgeMat);
+  edgeObj.renderOrder = 4;
+  scene.add(planObj, pencilObj, edgeObj);
+  const labelMesh = buildLabels(labels);
+  scene.add(labelMesh);
+  const sky = makeSky();
+  scene.add(sky);
+
+  // ---- environment
+  const topMaterial = new THREE.ShaderMaterial({
+    vertexShader: `#include <clipping_planes_pars_vertex>
+void main(){ vec4 mvPosition = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mvPosition;
+#include <clipping_planes_vertex>
+}`,
+    fragmentShader: `#include <clipping_planes_pars_fragment>
+void main(){
+#include <clipping_planes_fragment>
+gl_FragColor = gl_FrontFacing ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0); }`,
+    side: THREE.DoubleSide,
+    clipping: true,
+  });
+  topMaterial.clippingPlanes = clip;
+  void backdropTexture; void distToPolygonBoundary; void INK_CSS;
+
+  return {
+    scene, cutPlane, wallMeshes, furnitureGroups, frontDoor: frontDoor!, sun,
+    lines: { plan: planObj, pencil: pencilObj, edges: edgeObj, materials: [lineMat, pencilMat, edgeMat] },
+    labels: labelMesh, sky, outdoor, ceilings, sheet, core, topMaterial, furnitureParts,
+  };
+}
+
+/** like LineSet.build, but honours explicit per-stroke `times` (along-wall timing) */
+function buildTimed(set: LineSet, mat: ReturnType<typeof inkLineMaterial>) {
+  const rest = new LineSet();
+  const fixed = new LineSet();
+  for (const s of set.strokes) {
+    if (!s.times) { rest.add(s); continue; }
+    const [ta, tb] = s.times;
+    const pts = s.wobble ? handDraw(s.pts, s.wobble, s.seed ?? 0) : subdivide(s.pts, 6);
+    const n = pts.length - 1;
+    for (let i = 0; i < n; i++) {
+      const u = (i + 1) / n;
+      const wf = s.taper ? s.width * (0.7 + 0.3 * Math.sin(Math.PI * (i + 0.5) / n)) : s.width;
+      fixed.add({ ...s, pts: [pts[i], pts[i + 1]], at: ta + (tb - ta) * u, wobble: 0, taper: false, width: wf, times: undefined });
+    }
+  }
+  const group = new THREE.Group();
+  group.add(rest.build(PEN, mat), fixed.build(PEN, mat));
+  return group;
+}
+
+function subdivide(pts: P3[], n: number): P3[] {
+  const out: P3[] = [];
+  for (let k = 0; k < pts.length - 1; k++) {
+    const a = pts[k], b = pts[k + 1];
+    for (let i = 0; i < n; i++) { const u = i / n; out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]); }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function rugUV(g: THREE.BufferGeometry, f: { spec: { at: Vec2; size: [number, number, number] }; angle: number }) {
+  const p = g.getAttribute('position');
+  const uv = new Float32Array(p.count * 2);
+  const c = Math.cos(-f.angle), s = Math.sin(-f.angle);
+  for (let i = 0; i < p.count; i++) {
+    const [x, y] = [p.getX(i), -p.getZ(i)];
+    const lx = (x - f.spec.at[0]) * c - (y - f.spec.at[1]) * s, ly = (x - f.spec.at[0]) * s + (y - f.spec.at[1]) * c;
+    uv[i * 2] = lx / f.spec.size[0] + 0.5; uv[i * 2 + 1] = ly / f.spec.size[1] + 0.5;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+// ---------------------------------------------------------------- annotation drawing
+const fmt = (v: number) => v.toFixed(2);
+
+function drawDimensions(d: Derived, lines: LineSet, labels: Label[]) {
+  const b = d.bounds;
+  const sides: { chain: number; side: 'S' | 'N' | 'W' | 'E' }[] = [
+    { chain: 0, side: 'S' }, { chain: 1, side: 'N' }, { chain: 2, side: 'W' }, { chain: 4, side: 'E' },
+  ];
+  const tick = (p: Vec2, _axisX: boolean): P3[] => {
+    const s = 0.09;
+    return [W3([p[0] - s, p[1] - s], 0.004), W3([p[0] + s, p[1] + s], 0.004)];
+  };
+  for (const { chain, side } of sides) {
+    const c = d.plan.dimensionChains[chain];
+    if (!c) continue;
+    const alongX = c.axis === 'x';
+    const start = alongX ? b.minX : b.minY;
+    const off1 = 0.75, off2 = 1.3;
+    const base = side === 'S' ? b.minY - off1 : side === 'N' ? b.maxY + off1 : side === 'W' ? b.minX - off1 : b.maxX + off1;
+    const base2 = side === 'S' ? b.minY - off2 : side === 'N' ? b.maxY + off2 : side === 'W' ? b.minX - off2 : b.maxX + off2;
+    const outward = side === 'S' || side === 'W' ? -1 : 1;
+    const P = (s: number, o: number): Vec2 => (alongX ? [s, o] : [o, s]);
+    const stops: number[] = [start];
+    const texts: { mid: number; text: string }[] = [];
+    let cur = start;
+    for (const it of c.items) {
+      const [kind, id] = it.split(':');
+      const len = kind === 'wall' ? d.wallById.get(id)!.thickness : d.roomById.get(id)!.clear[alongX ? 0 : 1];
+      const printed = kind === 'wall' ? len : d.roomById.get(id)!.spec.expect.clear[alongX ? 0 : 1];
+      if (kind === 'room') texts.push({ mid: cur + len / 2, text: fmt(printed) });
+      cur += len;
+      stops.push(cur);
+    }
+    const end = cur;
+    const tier = (o: number, from: number, to: number, ts: number[]) => {
+      lines.add({ pts: [W3(P(from - 0.15, o), 0.004), W3(P(to + 0.15, o), 0.004)], phase: 'dims', group: LINE_GROUP.anno, width: 0.8 });
+      for (const s of ts) {
+        lines.add({ pts: tick(P(s, o), alongX), phase: 'dims', group: LINE_GROUP.anno, width: 1.4 });
+        // extension line from near the wall to past the dimension line
+        const near = alongX ? (side === 'S' ? b.minY - 0.2 : b.maxY + 0.2) : (side === 'W' ? b.minX - 0.2 : b.maxX + 0.2);
+        lines.add({ pts: [W3(P(s, near), 0.004), W3(P(s, o + outward * 0.12), 0.004)], phase: 'dims', group: LINE_GROUP.anno, width: 0.6 });
+      }
+    };
+    tier(base, start, end, stops);
+    tier(base2, start, end, [start, end]);
+    const rot = alongX ? 0 : Math.PI / 2;
+    const [t0, t1] = PEN.window('dims');
+    texts.forEach((t, i) => labels.push({ text: t.text, at: P(t.mid, base - outward * 0.2), size: 0.16, rotation: rot, pen: [t0 + ((t1 - t0) * i) / 6, t0 + ((t1 - t0) * (i + 1)) / 6], weight: 500 }));
+    const overall = d.plan.overall.outside[alongX ? 0 : 1];
+    labels.push({ text: fmt(overall), at: P((start + end) / 2, base2 - outward * 0.2), size: 0.18, rotation: rot, pen: [t1 - 0.02, t1], weight: 600 });
+  }
+}
+
+function drawRoomLabels(d: Derived, labels: Label[]) {
+  const [t0, t1] = PEN.window('labels');
+  const n = d.rooms.length;
+  d.rooms.forEach((r, i) => {
+    // most open spot in the room: maximise clearance from walls and furniture
+    const pieces = d.furniture.filter((f) => f.spec.room === r.spec.id && !f.spec.flat);
+    let best: Vec2 = r.centroid, bestScore = -Infinity;
+    const xs = r.net.map((p) => p[0]), ys = r.net.map((p) => p[1]);
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.05) for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.05) {
+      const p: Vec2 = [x, y];
+      if (!pointInPolygon(p, r.net)) continue;
+      let m = distToPolygonBoundary(p, r.net) * 1.2;
+      for (const f of pieces) m = Math.min(m, pointInPolygon(p, f.footprint) ? -1 : distToPolygonBoundary(p, f.footprint));
+      const score = m - dist(p, r.centroid) * 0.08;
+      if (score > bestScore) { bestScore = score; best = p; }
+    }
+    const big = r.net.length && r.clear[0] > 2;
+    const size = big ? 0.24 : 0.17;
+    const ta = t0 + ((t1 - t0) * i) / n, tb = t0 + ((t1 - t0) * (i + 0.8)) / n;
+    labels.push({ text: big ? r.spec.label : r.spec.label, at: [best[0], best[1] + size * 0.75], size, pen: [ta, ta + (tb - ta) * 0.7], weight: 600, spacing: 0.14, group: 0 });
+    labels.push({ text: `${fmt(r.spec.expect.netArea)} m²`, at: [best[0], best[1] - size * 0.55], size: size * 0.72, pen: [ta + (tb - ta) * 0.7, tb], weight: 400, group: 0, italic: true });
+  });
+}
+
+function drawSheet(d: Derived, s: { minX: number; minY: number; maxX: number; maxY: number }, lines: LineSet, labels: Label[]) {
+  const A = LINE_GROUP.anno;
+  const rect = (x0: number, y0: number, x1: number, y1: number, w: number) => lines.add({ pts: [W3([x0, y0], 0.003), W3([x1, y0], 0.003), W3([x1, y1], 0.003), W3([x0, y1], 0.003), W3([x0, y0], 0.003)], phase: 'dims', group: A, width: w, at: 0 });
+  rect(s.minX, s.minY, s.maxX, s.maxY, 1.6);
+  rect(s.minX + 0.12, s.minY + 0.12, s.maxX - 0.12, s.maxY - 0.12, 0.7);
+  // title block, bottom right
+  const tb = { x0: s.maxX - 5.6, y0: s.minY + 0.35, x1: s.maxX - 0.35, y1: s.minY + 2.35 };
+  rect(tb.x0, tb.y0, tb.x1, tb.y1, 1.2);
+  const hl = (y: number) => lines.add({ pts: [W3([tb.x0, y], 0.003), W3([tb.x1, y], 0.003)], phase: 'dims', group: A, width: 0.7, at: 0 });
+  hl(tb.y0 + 1.25); hl(tb.y0 + 0.6);
+  lines.add({ pts: [W3([tb.x0 + 3.4, tb.y0], 0.003), W3([tb.x0 + 3.4, tb.y0 + 0.6], 0.003)], phase: 'dims', group: A, width: 0.7, at: 0 });
+  const netTotal = d.rooms.reduce((a, r) => a + r.spec.expect.netArea, 0);
+  const T = (text: string, x: number, y: number, size: number, weight = 500, align: Label['align'] = 'left', italic = false, spacing = 0.06) =>
+    labels.push({ text, at: [x, y], size, weight, align, pen: [0, 0], italic, spacing });
+  T(d.plan.meta.name.toUpperCase(), tb.x0 + 0.2, tb.y0 + 1.62, 0.26, 700, 'left', false, 0.1);
+  T('One-bedroom garden flat  ·  ground-floor plan', tb.x0 + 0.2, tb.y0 + 0.92, 0.15, 400, 'left', true);
+  T(`Net internal ${fmt(netTotal)} m²  ·  gross ${fmt(d.plan.overall.outside[0] * d.plan.overall.outside[1])} m²  ·  metres`, tb.x0 + 0.2, tb.y0 + 0.3, 0.12, 400);
+  T('A-101', tb.x0 + 4.35, tb.y0 + 0.3, 0.17, 700, 'center');
+  // scale bar, bottom left: 0-5 m
+  const sb = { x: s.minX + 0.6, y: s.minY + 0.75 };
+  for (let i = 0; i <= 5; i++) {
+    lines.add({ pts: [W3([sb.x + i, sb.y], 0.003), W3([sb.x + i, sb.y + 0.14], 0.003)], phase: 'dims', group: A, width: 1, at: 0 });
+    T(`${i}`, sb.x + i, sb.y + 0.36, 0.13, 500, 'center');
+    if (i < 5) {
+      lines.add({ pts: [W3([sb.x + i, sb.y], 0.003), W3([sb.x + i + 1, sb.y], 0.003)], phase: 'dims', group: A, width: 1, at: 0 });
+      lines.add({ pts: [W3([sb.x + i, sb.y + 0.14], 0.003), W3([sb.x + i + 1, sb.y + 0.14], 0.003)], phase: 'dims', group: A, width: 1, at: 0 });
+      if (i % 2 === 0) for (let k = 0; k < 10; k++) lines.add({ pts: [W3([sb.x + i + k * 0.1, sb.y], 0.003), W3([sb.x + i + k * 0.1 + 0.1, sb.y + 0.14], 0.003)], phase: 'dims', group: A, width: 0.8, at: 0 });
+    }
+  }
+  T('m', sb.x + 5.3, sb.y + 0.07, 0.13, 500, 'left');
+  // north arrow, left of the title block
+  const na: Vec2 = [tb.x0 - 1.1, s.minY + 1.35];
+  const circ: P3[] = [];
+  for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; circ.push(W3([na[0] + Math.cos(a) * 0.5, na[1] + Math.sin(a) * 0.5], 0.003)); }
+  lines.add({ pts: circ, phase: 'dims', group: A, width: 1, at: 0 });
+  lines.add({ pts: [W3([na[0], na[1] - 0.62], 0.003), W3([na[0] + 0.2, na[1] - 0.3], 0.003), W3([na[0], na[1] + 0.62], 0.003), W3([na[0] - 0.2, na[1] - 0.3], 0.003), W3([na[0], na[1] - 0.62], 0.003)], phase: 'dims', group: A, width: 1.2, at: 0 });
+  for (let k = 1; k < 8; k++) { const t = k / 8; lines.add({ pts: [W3([na[0], na[1] - 0.62 + 1.24 * t], 0.003), W3([na[0] - 0.2 * (t < 0.26 ? t / 0.26 : (1 - t) / 0.74), na[1] - 0.62 + 1.24 * t - 0.02], 0.003)], phase: 'dims', group: A, width: 0.8, at: 0 }); }
+  T('N', na[0], na[1] + 0.86, 0.22, 700, 'center');
+}
