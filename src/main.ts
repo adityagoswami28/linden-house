@@ -3,6 +3,9 @@ import { allLoaded, MOODS, onProgress, setAnisotropy } from './scene/assets';
 import { applyMood } from './scene/mood';
 import { makePost } from './scene/post';
 import { loadModels } from './scene/models';
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
+import { makeStory } from './ui/story';
 import planJson from '../data/plan.json';
 import type { Plan } from './plan/types';
 import { derive } from './plan/derive';
@@ -175,6 +178,11 @@ let target = p;
 let needsRender = true;
 let lastP = -1;
 const scrollMax = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
+// Lenis is the one smoothing layer: it eases the page scroll, and p follows the eased scroll directly
+const lenis = frozenP === null && !topView && !walkParam ? new Lenis({ lerp: reduced ? 1 : 0.075, wheelMultiplier: 0.85, touchMultiplier: 1.3 }) : null;
+lenis?.stop();
+function setScroll(y: number) { if (lenis) lenis.scrollTo(y, { immediate: true, force: true }); else scrollTo(0, y); }
+const story = makeStory(d, { reduced });
 function readScroll() { target = Math.min(1, Math.max(0, scrollY / scrollMax())); }
 addEventListener('scroll', () => { if (mode === 'scroll' && frozenP === null) readScroll(); }, { passive: true });
 addEventListener('resize', () => resize());
@@ -214,6 +222,8 @@ function enterWalk(fromPose?: { x: number; y: number; heading: number; pitch: nu
   const pose = fromPose ?? { x: cx, y: cy, heading: Math.atan2(pd[1], pd[0]), pitch: Math.asin(Math.max(-1, Math.min(1, pd[2]))) };
   walker.place(pose.x, pose.y, pose.heading, pose.pitch);
   savedScroll = scrollY;
+  lenis?.stop();
+  story.hideAll();
   mode = 'walk';
   document.body.classList.add('locked', 'walking');
   walkUI.hidden = false;
@@ -264,6 +274,7 @@ canvas.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.i
 let tween: { t: number; from: { pos: THREE.Vector3; q: THREE.Quaternion; fov: number } } | null = null;
 let autoScroll: { t: number; from: number } | null = null;
 function backToPlan() {
+  story.leaveWalk();
   pauseEl.hidden = true;
   walkUI.hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -288,6 +299,7 @@ function updateHUD(p: number) {
   readout.textContent = `lens ${camera.fov.toFixed(1)}°  ·  height ${camera.position.y.toFixed(camera.position.y < 10 ? 2 : 0)} m  ·  cut ${cut}`;
   document.body.classList.toggle('dark-ui', s > 0.52);
   walkBtn.classList.toggle('show', mode === 'scroll' && s >= T.walkButton);
+  story.update(s, frozenP !== null);
 }
 
 // ---------------------------------------------------------------- loop
@@ -296,8 +308,10 @@ timer.connect(document);
 function frame(ts?: number) {
   timer.update(ts);
   const dt = Math.min(0.05, timer.getDelta());
+  lenis?.raf(ts ?? performance.now());
   if (mode === 'scroll') {
-    if (frozenP === null) {
+    if (lenis) p = target;
+    else if (frozenP === null) {
       const lambda = reduced ? 30 : 4.5;
       p += (target - p) * (1 - Math.exp(-lambda * dt));
       if (Math.abs(target - p) < 1e-5) p = target;
@@ -310,6 +324,7 @@ function frame(ts?: number) {
     }
   } else if (mode === 'walk') {
     walker.step(dt, walkInput());
+    story.walkAt(walker.x, walker.y);
     applyWalkCamera();
     render();
   } else if (mode === 'toScroll' && tween) {
@@ -328,7 +343,8 @@ function frame(ts?: number) {
       mode = 'scroll';
       document.body.classList.remove('locked', 'walking');
       p = 1; target = 1; lastP = -1;
-      scrollTo(0, scrollMax());
+      lenis?.start();
+      setScroll(scrollMax());
       autoScroll = { t: 0, from: 1 };
     }
   } else if (mode === 'paused') {
@@ -337,7 +353,7 @@ function frame(ts?: number) {
   if (autoScroll && mode === 'scroll') {
     autoScroll.t = Math.min(1, autoScroll.t + dt / (reduced ? 0.8 : 4.0));
     const v = 1 - ss(0, 1, autoScroll.t);
-    scrollTo(0, v * scrollMax());
+    setScroll(v * scrollMax());
     target = v;
     if (autoScroll.t >= 1) autoScroll = null;
   }
@@ -459,10 +475,11 @@ async function boot() {
     update(p); updateHUD(p); render(); lastP = p;
     if (frozenP === null) {
       document.body.classList.remove('locked');
+      lenis?.start();
       readScroll(); p = target;
     }
   }
-  document.getElementById('loader')!.classList.add('done');
+  story.intro(frozenP !== null || !!walkParam);
   if (frozenP !== null || walkParam) document.getElementById('loader')!.style.display = 'none';
   resolveReady();
   requestAnimationFrame(frame);

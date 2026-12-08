@@ -73,3 +73,17 @@ models, C GSAP + Lenis scroll direction and room chapters, D light moods.
   LineSegments2 as well.
 - `npm run verify`: all 9 rows PASS; 188 draw calls and 1.13 M triangles per frame across all passes
   (budgets 300 / 1.5 M).
+
+## Realism pass: phase C, scroll feel and story
+- Lenis smooths the page scroll and p follows the smoothed scroll directly; the render-loop damping is used
+  only when Lenis is off (frozen `?p=` captures, deep-linked walks). One smoothing layer, as planned.
+- GSAP drives the DOM only, never the camera (the camera stays a pure function of scroll, so the continuity
+  row is unchanged): five chapter cards that rise in word by word when story time reaches them, a room card
+  (name, area, clear size) that slides in as the walker enters each room, and the title reveal after loading.
+  Every figure in the copy is read from the derived plan.
+- Chapter windows are set in story time against the measured s(p) curve, so each card is on screen for a
+  usable stretch of scroll.
+- Fixes found on review: the deep-linked walk showed the scroll title under the room card (the scroll HUD is
+  now hidden while walking), and on phones the "Walk inside" button covered the last chapter's text (phone
+  chapters sit higher).
+- `npm run verify`: all 9 rows PASS.

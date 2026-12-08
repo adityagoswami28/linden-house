@@ -38,8 +38,8 @@
   {
     "file": "p0.40-desktop.png",
     "blank": false,
-    "std": 45.99385309661317,
-    "colours": 114,
+    "std": 45.996458225518396,
+    "colours": 111,
     "errors": [],
     "calls": 188,
     "triangles": 1129009
@@ -47,8 +47,8 @@
   {
     "file": "p0.50-desktop.png",
     "blank": false,
-    "std": 44.353866596690615,
-    "colours": 1662,
+    "std": 44.346320919825565,
+    "colours": 1645,
     "errors": [],
     "calls": 188,
     "triangles": 1129009
@@ -56,8 +56,8 @@
   {
     "file": "p0.60-desktop.png",
     "blank": false,
-    "std": 52.572535768537904,
-    "colours": 2793,
+    "std": 52.56309616680982,
+    "colours": 2809,
     "errors": [],
     "calls": 188,
     "triangles": 1129009
@@ -65,8 +65,8 @@
   {
     "file": "p0.70-desktop.png",
     "blank": false,
-    "std": 56.36833208712807,
-    "colours": 1575,
+    "std": 56.38752473681554,
+    "colours": 1594,
     "errors": [],
     "calls": 188,
     "triangles": 1129009
@@ -74,8 +74,8 @@
   {
     "file": "p0.85-desktop.png",
     "blank": false,
-    "std": 46.379007146386606,
-    "colours": 2261,
+    "std": 46.38247561281171,
+    "colours": 2210,
     "errors": [],
     "calls": 130,
     "triangles": 1096573
@@ -83,8 +83,8 @@
   {
     "file": "p1.00-desktop.png",
     "blank": false,
-    "std": 56.921681713007835,
-    "colours": 3254,
+    "std": 56.9144217541029,
+    "colours": 3236,
     "errors": [],
     "calls": 95,
     "triangles": 1068297
@@ -92,8 +92,8 @@
   {
     "file": "room-living-desktop.png",
     "blank": false,
-    "std": 51.684825669822544,
-    "colours": 3345,
+    "std": 51.69160019452413,
+    "colours": 3349,
     "errors": [],
     "calls": 176,
     "triangles": 1128765
@@ -101,8 +101,8 @@
   {
     "file": "room-hall-desktop.png",
     "blank": false,
-    "std": 49.68140434803785,
-    "colours": 2520,
+    "std": 49.682306171411994,
+    "colours": 2504,
     "errors": [],
     "calls": 117,
     "triangles": 515517
@@ -110,8 +110,8 @@
   {
     "file": "room-bath-desktop.png",
     "blank": false,
-    "std": 42.82694584073747,
-    "colours": 2081,
+    "std": 42.82781855390803,
+    "colours": 2066,
     "errors": [],
     "calls": 99,
     "triangles": 468557
@@ -119,8 +119,8 @@
   {
     "file": "room-bedroom-desktop.png",
     "blank": false,
-    "std": 56.1038093883083,
-    "colours": 3070,
+    "std": 56.106079730640886,
+    "colours": 3080,
     "errors": [],
     "calls": 125,
     "triangles": 491177
@@ -128,7 +128,7 @@
   {
     "file": "ui-start-desktop.png",
     "blank": false,
-    "std": 21.301352519753063,
+    "std": 21.30157760956847,
     "colours": 86,
     "errors": [],
     "calls": 92,
@@ -137,8 +137,8 @@
   {
     "file": "ui-end-desktop.png",
     "blank": false,
-    "std": 57.332105795699405,
-    "colours": 3196,
+    "std": 58.1259272464003,
+    "colours": 3195,
     "errors": [],
     "calls": 95,
     "triangles": 1068297
@@ -173,8 +173,8 @@
   {
     "file": "p0.30-phone.png",
     "blank": false,
-    "std": 37.92049542478134,
-    "colours": 126,
+    "std": 37.920966089503615,
+    "colours": 130,
     "errors": [],
     "calls": 188,
     "triangles": 1129009
@@ -182,8 +182,8 @@
   {
     "file": "p0.40-phone.png",
     "blank": false,
-    "std": 41.36443148459644,
-    "colours": 1399,
+    "std": 41.36563667675122,
+    "colours": 1371,
     "errors": [],
     "calls": 184,
     "triangles": 776557
@@ -191,8 +191,8 @@
   {
     "file": "p0.50-phone.png",
     "blank": false,
-    "std": 42.98865883914758,
-    "colours": 1827,
+    "std": 42.99145266468675,
+    "colours": 1811,
     "errors": [],
     "calls": 178,
     "triangles": 749717
@@ -200,8 +200,8 @@
   {
     "file": "p0.60-phone.png",
     "blank": false,
-    "std": 49.93246410206505,
-    "colours": 2705,
+    "std": 49.93318804413503,
+    "colours": 2685,
     "errors": [],
     "calls": 176,
     "triangles": 749693
@@ -209,8 +209,8 @@
   {
     "file": "p0.70-phone.png",
     "blank": false,
-    "std": 58.450520650020756,
-    "colours": 2345,
+    "std": 58.45236310637373,
+    "colours": 2340,
     "errors": [],
     "calls": 169,
     "triangles": 740181
@@ -218,8 +218,8 @@
   {
     "file": "p0.85-phone.png",
     "blank": false,
-    "std": 42.50442369242109,
-    "colours": 1405,
+    "std": 42.50367063492072,
+    "colours": 1417,
     "errors": [],
     "calls": 117,
     "triangles": 714401
@@ -227,8 +227,8 @@
   {
     "file": "p1.00-phone.png",
     "blank": false,
-    "std": 66.96034890173092,
-    "colours": 3196,
+    "std": 66.95426182286353,
+    "colours": 3204,
     "errors": [],
     "calls": 89,
     "triangles": 539741
@@ -236,8 +236,8 @@
   {
     "file": "room-living-phone.png",
     "blank": false,
-    "std": 54.61199353230361,
-    "colours": 4145,
+    "std": 54.607988105029904,
+    "colours": 4127,
     "errors": [],
     "calls": 135,
     "triangles": 761551
@@ -245,8 +245,8 @@
   {
     "file": "room-hall-phone.png",
     "blank": false,
-    "std": 63.717328997784534,
-    "colours": 2697,
+    "std": 63.72104339848359,
+    "colours": 2696,
     "errors": [],
     "calls": 119,
     "triangles": 513201
@@ -254,8 +254,8 @@
   {
     "file": "room-bath-phone.png",
     "blank": false,
-    "std": 48.109827812658025,
-    "colours": 1338,
+    "std": 48.10667303583196,
+    "colours": 1348,
     "errors": [],
     "calls": 101,
     "triangles": 468561
@@ -263,8 +263,8 @@
   {
     "file": "room-bedroom-phone.png",
     "blank": false,
-    "std": 58.69722928792049,
-    "colours": 3177,
+    "std": 58.70075580804573,
+    "colours": 3204,
     "errors": [],
     "calls": 110,
     "triangles": 490623
@@ -272,7 +272,7 @@
   {
     "file": "ui-start-phone.png",
     "blank": false,
-    "std": 26.65833119131269,
+    "std": 26.65934472292552,
     "colours": 97,
     "errors": [],
     "calls": 92,
@@ -281,8 +281,8 @@
   {
     "file": "ui-end-phone.png",
     "blank": false,
-    "std": 68.81823323637035,
-    "colours": 3218,
+    "std": 69.43976668436842,
+    "colours": 3220,
     "errors": [],
     "calls": 89,
     "triangles": 539741

@@ -38,14 +38,17 @@ You collide with walls, furniture and closed doors, and you pass through the ope
 - `data/plan.json`: the single source of truth (nodes, walls, openings, rooms, furniture).
 - `src/plan/`: plan types, `derive()` (wall outlines, mitres, openings, rooms) and the plan SVG.
 - `src/scene/`: walls, floors, trim, furniture, lights, outdoor scene, ink shader and pen lines.
+- `src/scene/assets.ts`, `models.ts`, `mood.ts`, `post.ts`: Poly Haven textures, HDRI skies and models, the sky mood, and the post chain (AO, bloom, grade).
+- `src/ui/story.ts`: chapter cards, the room card while walking and the opening title (GSAP).
 - `src/rig.ts`: the scroll camera (long-lens aerial, tilt, descent, walk handoff) and the story-time warp.
 - `src/walk/`: first-person controller and collision.
 - `scripts/`: capture and verify.
 
 ## Stack
-three.js 0.187.0 (WebGLRenderer), TypeScript and Vite. No backend. Every texture and model is generated in code. Fonts are system stacks, so nothing is downloaded.
+three.js 0.187.0 (WebGLRenderer), GSAP 3.15.1 (interface motion), Lenis 1.3.27 (smooth scrolling), TypeScript and Vite. No backend. Textures, skies and furniture models are CC0 from Poly Haven and stored in `public/assets/ph` (listed in ASSETS.md; `node scripts/fetch-assets.mjs` re-downloads them). Everything else is generated in code. Fonts are system stacks.
 
 ## Credits
 Two existing sites do the plan-to-eye-level scroll, and I studied both for how they work. I did not copy their code or their apartments; this flat, its plan and this code are original.
 - **Casa Larga**: https://github.com/Sam1983Aing/casa-larga
 - **The Alder House**: https://givemeprompts.com/walkthroughs/alder-house/
+- **Poly Haven** (CC0 textures, HDRIs and models): https://polyhaven.com, full list in ASSETS.md.
