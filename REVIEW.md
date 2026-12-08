@@ -31,9 +31,9 @@ I opened every image in `artifacts/` after the round-4 capture (commit 1671e1a).
 - room-living-phone.png: The same room at portrait width, looking 24° down, with the kitchen window, counter, fridge, table and chairs, sofa, and coffee table on the rug. OK.
 - room-hall-desktop.png: From the hall looking west, with the open front door to the path and hedges, console table, mirror on the wall and bookcase in the living room. Defect: a pale sun streak on the floor at the bottom right (lighting artefact, minor).
 - room-hall-phone.png: The console and mirror in the foreground, the front door open onto the path and hedges, and the floor filling the lower half. OK.
-- room-bath-desktop.png: Bath along the east wall, WC, high window, metro tiles to 1.15 m and floor tiles. OK.
+- room-bath-desktop.png: Bath along the south wall, WC against the east wall under the high window, metro tiles to 1.15 m and floor tiles. OK.
 - room-bath-phone.png: Bath against the south wall, metro tiles and floor tiles. Defect: still only one fixture in view and the upper third is plain wall. At a portrait lens (about 30° across) the 2.25 m room cannot show the bath and WC together from any clear standing spot (minor; framing, not geometry).
-- room-bedroom-desktop.png: Bed with its headboard on the east wall, two bedside tables and lamps, chest of drawers under the north window, east window, and the wardrobe edge in the right foreground. OK.
+- room-bedroom-desktop.png: Bed with its headboard on the east wall, two bedside tables and lamps, chest of drawers under the north window, east window, and the open bedroom door leaf in the right foreground. OK.
 - room-bedroom-phone.png: Both windows, the chest of drawers, the bed with its headboard, the north bedside and lamp, and the open bedroom door leaf on the right edge. OK.
 
 ## UI captures
@@ -44,6 +44,7 @@ I opened every image in `artifacts/` after the round-4 capture (commit 1671e1a).
 
 ## Top-down checks
 - top-model.png: The `?view=top` orthographic render of the built walls at the 1.2 m cut, black on white. OK.
+- top-plan.svg: The plan drawn as SVG straight from data/plan.json (wall outlines with mitres and opening gaps); the source of top-plan.png. OK.
 - top-plan.png: The plan SVG rasterised by resvg. OK; hairline mitre seams at the joints come from rasteriser antialiasing.
 - top-diff.png: Pixel diff with the matching walls in grey; red appears only as hairlines at the mitred corners and tee joints. OK (0.017 %).
 - top-walls.png: The plan wall outlines filled from data, used by the blank and plan checks. OK.
