@@ -21,7 +21,28 @@ export const inkUniforms = {
   uAnno: { value: 1 }, // annotations and sheet furniture visibility
   uEdges: { value: 1 }, // 3D edge line visibility multiplier
   uGlow: { value: 1 }, // warm glow on the scan front (0 with reduced motion)
+  uExposure: { value: 1 }, // scene exposure before tone mapping
+  // the building shell in world x/z and its ceiling height: image-based light is mostly blocked indoors
+  uShellMin: { value: new THREE.Vector2(-1e4, -1e4) },
+  uShellMax: { value: new THREE.Vector2(-1e4, -1e4) },
+  uShellTop: { value: 0 },
+  uIndoorEnv: { value: 1 },
 };
+
+/** The scene is drawn into an off-screen buffer for post-processing. three.js turns tone mapping and sRGB
+ * output off for render targets, but the ink look mixes paper and ink as final display colours, so every
+ * scene material tone-maps (ACES, as three's ACESFilmicToneMapping) and sRGB-encodes itself. The buffer
+ * therefore holds display colours whether it goes to the screen or through post. */
+export const DISPLAY_GLSL = /* glsl */ `
+uniform float uExposure;
+#define INK_NAN ${new URLSearchParams(location.search).has('nan') ? 'vec3(1.0, 0.0, 1.0)' : 'vec3(0.0)'}
+vec3 inkRRT(vec3 v){ vec3 a = v*(v+0.0245786)-0.000090537; vec3 b = v*(0.983729*v+0.4329510)+0.238081; return a/b; }
+vec3 inkACES(vec3 c){
+  const mat3 I = mat3(vec3(0.59719,0.07600,0.02840), vec3(0.35458,0.90834,0.13383), vec3(0.04823,0.01566,0.83777));
+  const mat3 O = mat3(vec3(1.60475,-0.10208,-0.00327), vec3(-0.53108,1.10813,-0.07276), vec3(-0.07367,-0.00605,1.07602));
+  if (any(isnan(c)) || any(isinf(c))) return INK_NAN; c = max(c, vec3(0.0)) * (uExposure / 0.6); c = I * c; c = inkRRT(c); c = O * c; return clamp(c, 0.0, 1.0); }
+vec3 inkSRGB(vec3 c){ return mix(c * 12.92, pow(max(c, vec3(0.0)), vec3(0.41666)) * 1.055 - 0.055, step(vec3(0.0031308), c)); }
+`;
 
 export interface InkOptions {
   /** back faces render as the section cut (walls) */
@@ -36,6 +57,8 @@ export interface InkOptions {
   wallAO?: boolean;
   /** pen reveal for whole objects: reveal when uPen passes aPenObj (furniture etc.) via uniform */
   penAt?: number;
+  /** re-colour a photographic diffuse map: keep its luminance pattern (normalised by its mean), take hue from .color */
+  tint?: { value: number };
 }
 
 const NOISE = /* glsl */ `
@@ -47,10 +70,11 @@ float inkLine(float x, float halfw){ float d = abs(fract(x + 0.5) - 0.5); float 
 `;
 
 export function inkify<T extends THREE.Material>(mat: T, opts: InkOptions = {}): T {
-  const key = `ink:${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}`;
+  const key = `ink:${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}${opts.tint ? 1 : 0}:${mat.type}`;
   const penAt = { value: opts.penAt ?? 0 };
+  const tintMean = opts.tint ?? { value: 1 };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, inkUniforms, { uPenAt: penAt });
+    Object.assign(sh.uniforms, inkUniforms, { uPenAt: penAt, uTintMean: tintMean });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vInkWP; varying vec3 vInkWN;
@@ -62,12 +86,32 @@ ${opts.penWall ? 'attribute vec2 aPen; attribute vec4 aAxis; varying vec2 vPen; 
 #endif
   iwp = modelMatrix * iwp; vInkWP = iwp.xyz; vInkWN = normalize(mat3(modelMatrix) * iwn); }
 ${opts.penWall ? 'vPen = aPen; vAxis = aAxis;' : ''}`);
+    if (opts.tint) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  float tl = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb *= vec3(tl / max(uTintMean, 1e-3));
+#endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vInkWP; varying vec3 vInkWN;
-uniform float uScan, uScanW, uPen, uSky, uGlow, uPenAt; uniform vec3 uPaper, uInk, uCut;
+uniform float uScan, uScanW, uPen, uSky, uGlow, uPenAt, uTintMean; uniform vec3 uPaper, uInk, uCut;
+uniform vec2 uShellMin, uShellMax; uniform float uShellTop, uIndoorEnv;
 ${opts.penWall ? 'varying vec2 vPen; varying vec4 vAxis;' : ''}
-${NOISE}`)
+${NOISE}
+${DISPLAY_GLSL}`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+{ // indoors the sky is seen only through the windows: scale image-based light down inside the shell
+  vec2 q = vInkWP.xz;
+  float inShell = step(uShellMin.x, q.x) * step(q.x, uShellMax.x) * step(uShellMin.y, q.y) * step(q.y, uShellMax.y) * step(vInkWP.y, uShellTop);
+  float envK = mix(1.0, uIndoorEnv, inShell);
+  iblIrradiance *= envK; radiance *= envK;
+  #ifdef USE_CLEARCOAT
+  clearcoatRadiance *= envK;
+  #endif
+}`)
+      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = inkACES(gl_FragColor.rgb);')
+      .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = inkSRGB(gl_FragColor.rgb);')
       .replace('#include <dithering_fragment>', `
 {
   vec3 lit = gl_FragColor.rgb;
@@ -130,7 +174,9 @@ vWX = (modelMatrix * vec4(position.y < 0.5 ? instanceStart : instanceEnd, 1.0)).
 vMeta = instanceMeta;`)
       .replace('offset *= linewidth;', 'offset *= linewidth * instanceMeta.x;');
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = inkSRGB(gl_FragColor.rgb);')
       .replace('uniform float linewidth;', `uniform float linewidth;
+${DISPLAY_GLSL}
 uniform float uPen, uScan, uScanW, uAnno, uEdges;
 varying float vPenT; varying float vWX; varying vec2 vMeta;`)
       .replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', `

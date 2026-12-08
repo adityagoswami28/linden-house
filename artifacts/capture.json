@@ -2,7 +2,7 @@
   {
     "file": "p0.00-desktop.png",
     "blank": false,
-    "std": 17.529255071163014,
+    "std": 17.529257290378595,
     "colours": 25,
     "errors": [],
     "calls": 73,
@@ -11,7 +11,7 @@
   {
     "file": "p0.10-desktop.png",
     "blank": false,
-    "std": 34.034643548192136,
+    "std": 34.034644991692225,
     "colours": 79,
     "errors": [],
     "calls": 73,
@@ -20,7 +20,7 @@
   {
     "file": "p0.20-desktop.png",
     "blank": false,
-    "std": 40.701182262214765,
+    "std": 40.70119970271362,
     "colours": 83,
     "errors": [],
     "calls": 73,
@@ -29,7 +29,7 @@
   {
     "file": "p0.30-desktop.png",
     "blank": false,
-    "std": 44.441124683937566,
+    "std": 44.44118345188316,
     "colours": 61,
     "errors": [],
     "calls": 73,
@@ -38,97 +38,97 @@
   {
     "file": "p0.40-desktop.png",
     "blank": false,
-    "std": 46.30339406218649,
-    "colours": 65,
+    "std": 45.8662215272608,
+    "colours": 112,
     "errors": [],
-    "calls": 73,
-    "triangles": 111937
+    "calls": 161,
+    "triangles": 223827
   },
   {
     "file": "p0.50-desktop.png",
     "blank": false,
-    "std": 36.712729072814724,
-    "colours": 663,
+    "std": 44.32007394431203,
+    "colours": 1705,
     "errors": [],
-    "calls": 73,
-    "triangles": 111937
+    "calls": 161,
+    "triangles": 223827
   },
   {
     "file": "p0.60-desktop.png",
     "blank": false,
-    "std": 41.728295625725764,
-    "colours": 723,
+    "std": 52.569224043719395,
+    "colours": 2764,
     "errors": [],
-    "calls": 73,
-    "triangles": 111937
+    "calls": 161,
+    "triangles": 223827
   },
   {
     "file": "p0.70-desktop.png",
     "blank": false,
-    "std": 46.4536803999131,
-    "colours": 334,
+    "std": 56.38438328008837,
+    "colours": 1578,
     "errors": [],
-    "calls": 73,
-    "triangles": 111937
+    "calls": 161,
+    "triangles": 223827
   },
   {
     "file": "p0.85-desktop.png",
     "blank": false,
-    "std": 36.286640765929135,
-    "colours": 754,
+    "std": 44.747210075194445,
+    "colours": 2213,
     "errors": [],
-    "calls": 54,
-    "triangles": 111325
+    "calls": 123,
+    "triangles": 222603
   },
   {
     "file": "p1.00-desktop.png",
     "blank": false,
-    "std": 43.64585689932061,
-    "colours": 1081,
+    "std": 54.793376740105096,
+    "colours": 2944,
     "errors": [],
-    "calls": 43,
-    "triangles": 111073
+    "calls": 101,
+    "triangles": 222099
   },
   {
     "file": "room-living-desktop.png",
     "blank": false,
-    "std": 34.579195598415076,
-    "colours": 957,
+    "std": 49.51799237071554,
+    "colours": 2941,
     "errors": [],
-    "calls": 67,
-    "triangles": 111815
+    "calls": 149,
+    "triangles": 223583
   },
   {
     "file": "room-hall-desktop.png",
     "blank": false,
-    "std": 45.36000455806783,
-    "colours": 1018,
+    "std": 50.91586383557359,
+    "colours": 2470,
     "errors": [],
-    "calls": 55,
-    "triangles": 108885
+    "calls": 125,
+    "triangles": 217723
   },
   {
     "file": "room-bath-desktop.png",
     "blank": false,
-    "std": 14.911578193904662,
-    "colours": 278,
+    "std": 42.82158475164043,
+    "colours": 2088,
     "errors": [],
-    "calls": 47,
-    "triangles": 107677
+    "calls": 109,
+    "triangles": 215307
   },
   {
     "file": "room-bedroom-desktop.png",
     "blank": false,
-    "std": 45.27545377767458,
-    "colours": 777,
+    "std": 70.1724318915733,
+    "colours": 2475,
     "errors": [],
-    "calls": 52,
-    "triangles": 109901
+    "calls": 119,
+    "triangles": 219755
   },
   {
     "file": "ui-start-desktop.png",
     "blank": false,
-    "std": 21.273436597198348,
+    "std": 21.27343625597737,
     "colours": 86,
     "errors": [],
     "calls": 73,
@@ -137,11 +137,11 @@
   {
     "file": "ui-end-desktop.png",
     "blank": false,
-    "std": 45.24082377392168,
-    "colours": 1123,
+    "std": 55.409760842718214,
+    "colours": 2898,
     "errors": [],
-    "calls": 43,
-    "triangles": 111073
+    "calls": 101,
+    "triangles": 222099
   },
   {
     "file": "p0.00-phone.png",
@@ -155,7 +155,7 @@
   {
     "file": "p0.10-phone.png",
     "blank": false,
-    "std": 39.157870155255964,
+    "std": 39.157866326080025,
     "colours": 88,
     "errors": [],
     "calls": 73,
@@ -164,7 +164,7 @@
   {
     "file": "p0.20-phone.png",
     "blank": false,
-    "std": 37.727264689163654,
+    "std": 37.72732032758392,
     "colours": 89,
     "errors": [],
     "calls": 73,
@@ -173,106 +173,106 @@
   {
     "file": "p0.30-phone.png",
     "blank": false,
-    "std": 38.51828967044725,
-    "colours": 120,
+    "std": 37.913724263882486,
+    "colours": 129,
     "errors": [],
-    "calls": 73,
-    "triangles": 111937
+    "calls": 161,
+    "triangles": 223827
   },
   {
     "file": "p0.40-phone.png",
     "blank": false,
-    "std": 31.04096762224122,
-    "colours": 685,
+    "std": 40.67839568734478,
+    "colours": 1417,
     "errors": [],
-    "calls": 73,
-    "triangles": 111937
+    "calls": 161,
+    "triangles": 223827
   },
   {
     "file": "p0.50-phone.png",
     "blank": false,
-    "std": 37.41676747448383,
-    "colours": 565,
+    "std": 42.833957438258444,
+    "colours": 1775,
     "errors": [],
-    "calls": 72,
-    "triangles": 111477
+    "calls": 159,
+    "triangles": 222907
   },
   {
     "file": "p0.60-phone.png",
     "blank": false,
-    "std": 40.98297943501518,
-    "colours": 694,
+    "std": 49.9098693192523,
+    "colours": 2624,
     "errors": [],
-    "calls": 71,
-    "triangles": 111465
+    "calls": 157,
+    "triangles": 222883
   },
   {
     "file": "p0.70-phone.png",
     "blank": false,
-    "std": 43.05904213430475,
-    "colours": 471,
+    "std": 58.444290070595805,
+    "colours": 2357,
     "errors": [],
-    "calls": 70,
-    "triangles": 111429
+    "calls": 155,
+    "triangles": 222811
   },
   {
     "file": "p0.85-phone.png",
     "blank": false,
-    "std": 25.53939391434472,
-    "colours": 329,
+    "std": 41.246403981020904,
+    "colours": 1410,
     "errors": [],
-    "calls": 54,
-    "triangles": 109733
+    "calls": 123,
+    "triangles": 219419
   },
   {
     "file": "p1.00-phone.png",
     "blank": false,
-    "std": 53.56620103156468,
-    "colours": 956,
+    "std": 66.08757970147951,
+    "colours": 2648,
     "errors": [],
-    "calls": 43,
-    "triangles": 111073
+    "calls": 101,
+    "triangles": 222099
   },
   {
     "file": "room-living-phone.png",
     "blank": false,
-    "std": 43.54969468747783,
-    "colours": 918,
+    "std": 46.282192566032585,
+    "colours": 3419,
     "errors": [],
-    "calls": 53,
-    "triangles": 111421
+    "calls": 121,
+    "triangles": 222795
   },
   {
     "file": "room-hall-phone.png",
     "blank": false,
-    "std": 46.42857464891117,
-    "colours": 780,
+    "std": 66.86501799607508,
+    "colours": 2593,
     "errors": [],
-    "calls": 58,
-    "triangles": 109835
+    "calls": 131,
+    "triangles": 219623
   },
   {
     "file": "room-bath-phone.png",
     "blank": false,
-    "std": 13.201522445136103,
-    "colours": 71,
+    "std": 48.107494514043715,
+    "colours": 1352,
     "errors": [],
-    "calls": 48,
-    "triangles": 107679
+    "calls": 111,
+    "triangles": 215311
   },
   {
     "file": "room-bedroom-phone.png",
     "blank": false,
-    "std": 43.03759214408914,
-    "colours": 907,
+    "std": 72.72870215622405,
+    "colours": 2621,
     "errors": [],
-    "calls": 47,
-    "triangles": 109629
+    "calls": 109,
+    "triangles": 219211
   },
   {
     "file": "ui-start-phone.png",
     "blank": false,
-    "std": 26.650258474387186,
+    "std": 26.650277127425262,
     "colours": 97,
     "errors": [],
     "calls": 73,
@@ -281,11 +281,11 @@
   {
     "file": "ui-end-phone.png",
     "blank": false,
-    "std": 57.13422806368434,
-    "colours": 1013,
+    "std": 67.9756228985268,
+    "colours": 2624,
     "errors": [],
-    "calls": 43,
-    "triangles": 111073
+    "calls": 101,
+    "triangles": 222099
   },
   {
     "file": "top-walls.png",

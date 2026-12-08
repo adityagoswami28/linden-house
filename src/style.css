@@ -59,6 +59,9 @@ body.touch #crosshair { display: none; }
 #pause button.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 
 #loader { position: fixed; inset: 0; display: grid; place-items: center; background: var(--paper); transition: opacity .6s; font-size: .72rem; letter-spacing: .25em; text-transform: uppercase; color: var(--ink-soft); }
+#loader .load-inner { display: grid; gap: 14px; justify-items: center; }
+#loader .track { display: block; width: 180px; height: 1px; background: color-mix(in srgb, var(--ink-soft) 25%, transparent); overflow: hidden; }
+#loader .bar { display: block; height: 100%; background: var(--ink-soft); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
 #loader.done { opacity: 0; pointer-events: none; }
 
 @media (max-width: 700px) {

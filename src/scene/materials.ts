@@ -1,6 +1,7 @@
 // Every texture here is drawn in code on a canvas. No external assets.
 import * as THREE from 'three';
 import { inkify, type InkOptions } from './ink';
+import type { PBR } from './assets';
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -249,10 +250,25 @@ export interface MatOpts extends InkOptions {
   emissiveIntensity?: number;
   clip?: THREE.Plane[];
   polygonOffset?: boolean;
+  /** Poly Haven set: diffuse (unless `map` overrides), normal, AO/rough/metal */
+  pbr?: PBR;
+  normalScale?: number;
+  /** use the set's diffuse only for its pattern and take the colour from `color` */
+  recolour?: boolean;
+  /** use the set's metalness channel (most sets are dielectric; keep it off unless metal) */
+  metalMap?: boolean;
+  /** keep the packed AO out of the aoMap slot (the floors use that slot for contact shading) */
+  noTexAO?: boolean;
+  /** MeshPhysicalMaterial extras */
+  sheen?: number; sheenRoughness?: number; sheenColor?: string;
+  clearcoat?: number; clearcoatRoughness?: number;
+  specularIntensity?: number;
 }
 
 export function std(o: MatOpts): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
+  const physical = o.sheen !== undefined || o.clearcoat !== undefined || o.specularIntensity !== undefined;
+  const Ctor = physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const m = new Ctor({
     color: o.color ?? '#ffffff',
     map: o.map ?? null,
     roughnessMap: o.roughnessMap ?? null,
@@ -267,7 +283,22 @@ export function std(o: MatOpts): THREE.MeshStandardMaterial {
   if (o.envMapIntensity !== undefined) m.envMapIntensity = o.envMapIntensity;
   if (o.clip) m.clippingPlanes = o.clip;
   if (o.polygonOffset ?? true) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 1; }
-  return inkify(m, o);
+  if (o.pbr) {
+    if (!o.map) m.map = o.pbr.map;
+    m.normalMap = o.pbr.normalMap;
+    const ns = o.normalScale ?? 1;
+    m.normalScale.set(ns, ns);
+    m.roughnessMap = o.pbr.arm;
+    if (o.metalMap) m.metalnessMap = o.pbr.arm;
+    if (!o.noTexAO) { m.aoMap = o.pbr.arm; m.aoMapIntensity = 0.8; }
+  }
+  if (physical) {
+    const pm = m as THREE.MeshPhysicalMaterial;
+    if (o.sheen !== undefined) { pm.sheen = o.sheen; pm.sheenRoughness = o.sheenRoughness ?? 0.6; pm.sheenColor.set(o.sheenColor ?? '#ffffff'); }
+    if (o.clearcoat !== undefined) { pm.clearcoat = o.clearcoat; pm.clearcoatRoughness = o.clearcoatRoughness ?? 0.1; }
+    if (o.specularIntensity !== undefined) pm.specularIntensity = o.specularIntensity;
+  }
+  return inkify(m, { ...o, tint: o.recolour && o.pbr ? o.pbr.mean : undefined });
 }
 
 /** rewrite UVs as world metres by box projection (dominant normal axis) */

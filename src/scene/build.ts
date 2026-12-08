@@ -10,13 +10,12 @@ import type { Vec2 } from '../plan/types';
 import { add, cross, dist, distToPolygonBoundary, dot, leftOf, norm, pointInPolygon, scale, sub } from '../plan/geom';
 import { planToWorld } from '../plan/axes';
 import { flat, planBox, planUV1, prism } from './prism';
-import { inkLineMaterial, inkUniforms, INK_CSS, LINE_GROUP } from './ink';
+import { DISPLAY_GLSL, inkLineMaterial, inkUniforms, INK_CSS, LINE_GROUP } from './ink';
 import { LineSet, PenSchedule, handDraw, type P3 } from './lines';
 import { buildLabels, type Label } from './labels';
 import { buildFurniture, mergeSimple, type MatKey } from './furniture';
-import {
-  backdropTexture, fabricTexture, grassTexture, noiseTexture, oakTextures, plasterTexture, wallTileTexture, woodTexture, pavingTexture, rugTexture, std, tileTextures, worldUV,
-} from './materials';
+import { backdropTexture, rugTexture, std, worldUV } from './materials';
+import { pbr } from './assets';
 
 export const PEN = new PenSchedule({
   walls_ext: [0.01, 0.27],
@@ -71,56 +70,68 @@ function wallAlong(w: DerivedWall, p: Vec2) { return Math.min(1, Math.max(0, dot
 
 // ---------------------------------------------------------------- materials
 function makeMaterials(clip: THREE.Plane[]) {
-  const oak = oakTextures();
-  const tile = tileTextures();
-  const plaster = plasterTexture('#ece7de', 4);
-  const wood = woodTexture([31, 42, 56], 8);
-  const walnutT = woodTexture([24, 32, 30], 9);
-  const stoneT = noiseTexture('#ddd7cc', 0.1, 0.5, 12);
+  // Poly Haven CC0 sets (public/assets/ph); sizes are the scans' real-world sizes in metres
+  const T = {
+    parquet: pbr('herringbone_parquet', '2k', 3.4),
+    plaster: pbr('painted_plaster_wall', '2k', 2.0),
+    metro: pbr('long_white_tiles', '2k', 1.27),
+    terrazzo: pbr('terrazzo_tiles', '2k', 2.0),
+    marble: pbr('marble_01', '2k', 1.5),
+    weave: pbr('poly_wool_herringbone', '2k', 0.27),
+    velvet: pbr('velour_velvet', '1k', 0.3),
+    linen: pbr('rough_linen', '2k', 0.27),
+    waffle: pbr('waffle_pique_cotton', '1k', 0.28),
+    fleece: pbr('knitted_fleece', '1k', 0.27),
+    oakV: pbr('oak_veneer_01', '2k', 1.83),
+    walnutV: pbr('walnut_veneer', '1k', 1.8),
+    grass: pbr('leafy_grass', '2k', 2.6),
+    patio: pbr('patio_tiles', '2k', 2.15),
+    bark: pbr('bark_willow', '1k', 1.0),
+  };
   const base = { clip };
   const furniture: Record<MatKey, THREE.MeshStandardMaterial> = {
-    sofa: std({ ...base, map: fabricTexture('#62786c', 0.2, 5), roughness: 0.95 }),
-    armchair: std({ ...base, map: fabricTexture('#b8693f', 0.2, 6), roughness: 0.95 }),
-    cushion: std({ ...base, map: fabricTexture('#6f8679', 0.18, 7), roughness: 0.95 }),
-    oak: std({ ...base, map: wood, roughness: 0.55 }),
-    walnut: std({ ...base, map: walnutT, roughness: 0.5 }),
-    white: std({ ...base, color: '#f1eee8', roughness: 0.45 }),
-    sage: std({ ...base, color: '#8d9c84', roughness: 0.55 }),
-    stone: std({ ...base, map: stoneT, roughness: 0.3 }),
+    sofa: std({ ...base, pbr: T.weave, recolour: true, color: '#9aa893', roughness: 1, sheen: 1, sheenRoughness: 0.55, sheenColor: '#e8efe2', normalScale: 1.2 }),
+    armchair: std({ ...base, pbr: T.velvet, recolour: true, color: '#b8643e', roughness: 1, sheen: 1, sheenRoughness: 0.35, sheenColor: '#f3b48c' }),
+    cushion: std({ ...base, pbr: T.velvet, recolour: true, color: '#c99a55', roughness: 1, sheen: 1, sheenRoughness: 0.4, sheenColor: '#f6d9a8' }),
+    oak: std({ ...base, pbr: T.oakV, roughness: 0.75, clearcoat: 0.25, clearcoatRoughness: 0.35 }),
+    walnut: std({ ...base, pbr: T.walnutV, roughness: 0.7, clearcoat: 0.3, clearcoatRoughness: 0.3 }),
+    white: std({ ...base, color: '#f1eee8', roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.2 }),
+    sage: std({ ...base, color: '#8d9c84', roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.25 }),
+    stone: std({ ...base, pbr: T.marble, roughness: 0.6, clearcoat: 0.8, clearcoatRoughness: 0.08 }),
     black: std({ ...base, color: '#262422', roughness: 0.45, metalness: 0.5 }),
-    steel: std({ ...base, color: '#c9c8c4', roughness: 0.25, metalness: 1.0 }),
-    brass: std({ ...base, color: '#b8924f', roughness: 0.3, metalness: 1.0 }),
-    ceramic: std({ ...base, color: '#f7f5f0', roughness: 0.12 }),
-    linen: std({ ...base, map: fabricTexture('#eee8dc', 0.15, 13), roughness: 0.95 }),
-    duvet: std({ ...base, map: fabricTexture('#d9cdb8', 0.15, 14), roughness: 0.95 }),
-    throw: std({ ...base, map: fabricTexture('#9a4f36', 0.12, 15), roughness: 0.95 }),
-    leaf: std({ ...base, color: '#4c6a38', roughness: 0.75 }),
-    pot: std({ ...base, color: '#b4694b', roughness: 0.8 }),
+    steel: std({ ...base, color: '#c9c8c4', roughness: 0.22, metalness: 1.0 }),
+    brass: std({ ...base, color: '#b8924f', roughness: 0.28, metalness: 1.0 }),
+    ceramic: std({ ...base, color: '#f7f5f0', roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03 }),
+    linen: std({ ...base, pbr: T.linen, recolour: true, color: '#efe9dd', roughness: 1, sheen: 0.8, sheenRoughness: 0.6, sheenColor: '#ffffff' }),
+    duvet: std({ ...base, pbr: T.waffle, recolour: true, color: '#e6ddcc', roughness: 1, sheen: 0.8, sheenRoughness: 0.6, sheenColor: '#ffffff' }),
+    throw: std({ ...base, pbr: T.fleece, recolour: true, color: '#a65838', roughness: 1, sheen: 1, sheenRoughness: 0.5, sheenColor: '#f0a07a', normalScale: 1.4 }),
+    leaf: std({ ...base, color: '#4c6a38', roughness: 0.6, sheen: 0.4, sheenColor: '#b9d79a', sheenRoughness: 0.4 }),
+    pot: std({ ...base, color: '#b4694b', roughness: 0.75 }),
     shade: std({ ...base, color: '#f4e9d4', roughness: 0.9, emissive: '#ffcf8a', emissiveIntensity: 0.55 }),
-    books: std({ ...base, color: '#ffffff', roughness: 0.8 }),
-    rug: std({ ...base, map: rugTexture(), roughness: 1 }),
+    books: std({ ...base, color: '#ffffff', roughness: 0.7 }),
+    rug: std({ ...base, map: rugTexture(), roughness: 1, sheen: 0.7, sheenRoughness: 0.8, sheenColor: '#fff3e0' }),
     mirror: std({ ...base, color: '#dfe6e8', roughness: 0.02, metalness: 1 }),
   };
   furniture.books.vertexColors = true;
-  const oakFloor = std({ ...base, map: oak.map, roughnessMap: oak.rough, roughness: 0.7 });
-  const tileFloor = std({ ...base, map: tile.map, roughness: 0.35 });
-  const wallTile = std({ ...base, map: wallTileTexture(), roughness: 0.18, envMapIntensity: 1.2 });
-  const wall = std({ clip, map: plaster, roughness: 0.92, side: THREE.DoubleSide, poche: true, penWall: true, wallAO: true });
+  const oakFloor = std({ ...base, pbr: T.parquet, noTexAO: true, roughness: 0.9, clearcoat: 0.35, clearcoatRoughness: 0.28 });
+  const tileFloor = std({ ...base, pbr: T.terrazzo, noTexAO: true, roughness: 0.8, clearcoat: 0.5, clearcoatRoughness: 0.12 });
+  const wallTile = std({ ...base, pbr: T.metro, roughness: 0.6, clearcoat: 0.8, clearcoatRoughness: 0.05 });
+  const wall = std({ clip, pbr: T.plaster, recolour: true, color: '#f1ede6', roughness: 1, normalScale: 0.6, side: THREE.DoubleSide, poche: true, penWall: true, wallAO: true });
   wall.shadowSide = THREE.BackSide;
   const ceiling = std({ clip, color: '#f6f3ee', roughness: 0.95, wallAO: false });
   ceiling.shadowSide = THREE.DoubleSide;
-  const trim = std({ clip, color: '#f4f1ec', roughness: 0.5 });
+  const trim = std({ clip, color: '#f4f1ec', roughness: 0.4, clearcoat: 0.3, clearcoatRoughness: 0.3 });
   const frame = std({ clip, color: '#2b2a28', roughness: 0.5, metalness: 0.3 });
-  const doorLeaf = std({ clip, map: wood, roughness: 0.5 });
-  const frontDoorLeaf = std({ clip, color: '#2f4b46', roughness: 0.45 });
-  const glass = std({ clip, color: '#cfe3ea', roughness: 0.04, transparent: true, opacity: 0.16, envMapIntensity: 1.5, polygonOffset: false });
+  const doorLeaf = std({ clip, pbr: T.oakV, roughness: 0.75, clearcoat: 0.25, clearcoatRoughness: 0.35 });
+  const frontDoorLeaf = std({ clip, color: '#2f4b46', roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.2 });
+  const glass = std({ clip, color: '#cfe3ea', roughness: 0.02, transparent: true, opacity: 0.12, envMapIntensity: 1.6, polygonOffset: false });
   glass.depthWrite = false;
-  const grass = std({ map: grassTexture(), roughness: 1, outdoor: true, plain: true, polygonOffset: false });
-  const paving = std({ map: pavingTexture(), roughness: 0.85, outdoor: true, plain: true });
-  const bark = std({ color: '#5a4636', roughness: 0.9, outdoor: true, plain: true });
-  const foliage = std({ color: '#5d7a42', roughness: 0.85, outdoor: true, plain: true });
-  const foliage2 = std({ color: '#7a8f4c', roughness: 0.85, outdoor: true, plain: true });
-  const hedge = std({ color: '#4f6a3b', roughness: 0.9, outdoor: true, plain: true });
+  const grass = std({ pbr: T.grass, recolour: true, color: '#7d9a4e', roughness: 1, outdoor: true, plain: true, polygonOffset: false });
+  const paving = std({ pbr: T.patio, roughness: 1, outdoor: true, plain: true });
+  const bark = std({ pbr: T.bark, roughness: 1, outdoor: true, plain: true });
+  const foliage = std({ color: '#5d7a42', roughness: 0.75, outdoor: true, plain: true, sheen: 0.5, sheenColor: '#cfe3a0', sheenRoughness: 0.5 });
+  const foliage2 = std({ color: '#7a8f4c', roughness: 0.75, outdoor: true, plain: true, sheen: 0.5, sheenColor: '#dfeaa8', sheenRoughness: 0.5 });
+  const hedge = std({ color: '#4f6a3b', roughness: 0.85, outdoor: true, plain: true, sheen: 0.4, sheenColor: '#b9d08e', sheenRoughness: 0.6 });
   return { furniture, oakFloor, tileFloor, wallTile, wall, ceiling, trim, frame, doorLeaf, frontDoorLeaf, glass, grass, paving, bark, foliage, foliage2, hedge };
 }
 
@@ -158,20 +169,32 @@ function lumpy(src: THREE.BufferGeometry, amp: number, freq: number): THREE.Buff
 
 // ---------------------------------------------------------------- sky
 function makeSky() {
+  // the visible sky is the same HDRI that lights the scene, sampled with the same rotation, then tone mapped
+  // like every other material; below the horizon it fades to a warm hazy ground. uSky blends it in from paper.
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uInvVP: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3() }, ...inkUniforms },
+    uniforms: {
+      uInvVP: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3() },
+      uSkyMap: { value: null as THREE.Texture | null }, uSkyRot: { value: new THREE.Matrix3() }, uSkyExposure: { value: 1 },
+      ...inkUniforms,
+    },
     vertexShader: /* glsl */ `varying vec2 vNdc; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, 0.99999, 1.0); }`,
     fragmentShader: /* glsl */ `
+      ${DISPLAY_GLSL}
       uniform mat4 uInvVP; uniform vec3 uCamPos; uniform vec3 uSunDir; uniform float uSky; uniform vec3 uPaper;
+      uniform sampler2D uSkyMap; uniform mat3 uSkyRot; uniform float uSkyExposure;
       varying vec2 vNdc;
       void main(){
         vec4 w = uInvVP * vec4(vNdc, 1.0, 1.0); vec3 d = normalize(w.xyz / w.w - uCamPos);
-        float h = d.y;
-        vec3 zenith = vec3(0.47, 0.64, 0.82), horizon = vec3(0.98, 0.87, 0.72), ground = vec3(0.93, 0.86, 0.74);
-        vec3 c = mix(horizon, zenith, pow(smoothstep(0.0, 0.75, h), 0.7));
-        c = mix(c, ground, smoothstep(0.0, -0.08, h));
-        float s = max(dot(d, normalize(uSunDir)), 0.0);
-        c += vec3(1.0, 0.72, 0.42) * (pow(s, 12.0) * 0.35 + pow(s, 400.0) * 1.2);
+        vec3 r = uSkyRot * vec3(d.x, max(d.y, 0.004), d.z);
+        r = normalize(r);
+        vec2 uv = vec2(atan(r.z, r.x) * 0.15915494 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+        vec3 hdr = texture2D(uSkyMap, uv).rgb * uSkyExposure;
+        // haze toward the horizon so the garden edge melts into the sky
+        vec3 haze = texture2D(uSkyMap, vec2(uv.x, 0.505)).rgb * uSkyExposure;
+        hdr = mix(haze, hdr, smoothstep(0.0, 0.12, d.y));
+        vec3 ground = mix(haze * vec3(0.30, 0.36, 0.22), haze * 0.8, exp(d.y * 40.0));
+        hdr = mix(hdr, ground, smoothstep(0.0, -0.06, d.y));
+        vec3 c = inkSRGB(inkACES(hdr));
         gl_FragColor = vec4(mix(uPaper, c, uSky), 1.0);
       }`,
     depthWrite: false,
@@ -182,6 +205,7 @@ function makeSky() {
   const m = new THREE.Mesh(g, mat);
   m.frustumCulled = false;
   m.renderOrder = -1000;
+  m.userData.noAO = true;
   return m;
 }
 
@@ -623,6 +647,11 @@ export function buildScene(d: Derived): BuiltScene {
   drawSheet(d, sheet, planLines, labels);
 
   // ---- lights
+  // the shell, inset 5 cm so exterior wall faces count as outside
+  inkUniforms.uShellMin.value.set(bm.minX + 0.05, -bm.maxY + 0.05);
+  inkUniforms.uShellMax.value.set(bm.maxX - 0.05, -bm.minY - 0.05);
+  inkUniforms.uShellTop.value = H + 0.01;
+  inkUniforms.uIndoorEnv.value = 0.3;
   const sunDirPlan = norm([-0.86, -0.5]);
   const elev = 24 * (Math.PI / 180);
   const target = planToWorld((bm.minX + bm.maxX) / 2, (bm.minY + bm.maxY) / 2, 0);
@@ -634,9 +663,9 @@ export function buildScene(d: Derived): BuiltScene {
   sun.shadow.mapSize.set(4096, 4096);
   const sc = sun.shadow.camera;
   sc.left = -11; sc.right = 11; sc.top = 11; sc.bottom = -11; sc.near = 10; sc.far = 80;
-  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02;
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
-  const hemi = new THREE.HemisphereLight('#d6e4f2', '#a08a6c', 0.55);
+  const hemi = new THREE.HemisphereLight('#d6e4f2', '#a08a6c', 0.25);
   scene.add(hemi);
   // soft sky light through each window (no shadows), plus two lamps
   for (const o of d.openings) {
@@ -679,6 +708,7 @@ export function buildScene(d: Derived): BuiltScene {
   // dimension and sheet text is depth-tested (walls hide it like they hide its lines); room names draw on top
   const labelMesh = buildLabels(labels.filter((l) => !l.onTop));
   const roomLabelMesh = buildLabels(labels.filter((l) => l.onTop), 0.006, true);
+  labelMesh.userData.noAO = roomLabelMesh.userData.noAO = true;
   scene.add(labelMesh, roomLabelMesh);
   const sky = makeSky();
   scene.add(sky);

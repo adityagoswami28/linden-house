@@ -1,7 +1,7 @@
 // Text lying on the floor of the scene: one canvas atlas, one mesh, revealed left-to-right by the pen.
 import * as THREE from 'three';
 import { planToWorld } from '../plan/axes';
-import { inkUniforms, INK_CSS } from './ink';
+import { DISPLAY_GLSL, inkUniforms, INK_CSS } from './ink';
 
 export interface Label {
   text: string;
@@ -97,6 +97,7 @@ export function buildLabels(labels: Label[], lift = 0.006, onTop = false): THREE
       void main(){ vUv = uv; vPen = aPen; vLocal = aLocal; vec4 wp = modelMatrix * vec4(position,1.0); vWX = wp.x;
         gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: /* glsl */ `
+      ${DISPLAY_GLSL}
       uniform sampler2D map; uniform float uPen, uAnno, uScan, uScanW;
       varying vec2 vUv; varying vec2 vPen; varying vec2 vLocal; varying float vWX;
       void main(){
@@ -107,7 +108,7 @@ export function buildLabels(labels: Label[], lift = 0.006, onTop = false): THREE
         float a = t.a * fade;
         if (a < 0.01) discard;
         gl_FragColor = vec4(t.rgb, a);
-        #include <colorspace_fragment>
+        gl_FragColor.rgb = inkSRGB(gl_FragColor.rgb);
       }`,
     transparent: true,
     depthWrite: false,

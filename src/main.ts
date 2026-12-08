@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { allLoaded, MOODS, onProgress, setAnisotropy } from './scene/assets';
+import { applyMood } from './scene/mood';
+import { makePost } from './scene/post';
 import planJson from '../data/plan.json';
 import type { Plan } from './plan/types';
 import { derive } from './plan/derive';
@@ -37,8 +39,11 @@ const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.localClippingEnabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+// tone mapping and sRGB encoding happen inside every material (ink.ts), so the canvas and the post
+// chain's render targets hold the same display colours
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.info.autoReset = false; // count every pass of a frame, not only the last
+setAnisotropy(renderer.capabilities.getMaxAnisotropy());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -47,12 +52,14 @@ const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, Math.min(inner
 
 const built = buildScene(d);
 const { scene } = built;
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.42;
 
 const camera = new THREE.PerspectiveCamera(2, innerWidth / innerHeight, 1, 1000);
 camera.rotation.order = 'YXZ';
+const post = makePost(renderer, scene, camera, built.cutPlane);
+const mood = { ...(MOODS[params.get('mood') ?? 'golden'] ?? MOODS.golden) };
+if (params.has('noshadow')) built.sun.castShadow = false;
+if (params.has('sun')) { const [h, e] = params.get('sun')!.split(',').map(Number); mood.heading = h; mood.elevation = e; } // ?sun=heading,elevation (debug)
+const moodReady = topView ? Promise.resolve() : applyMood(renderer, built, mood);
 
 // ---------------------------------------------------------------- the rig (pure function of p)
 const front = d.openings.find((o) => o.spec.entrance)!;
@@ -119,6 +126,8 @@ function applyBeats(p: number, camH: number) {
   if (Math.abs(ang - lastDoor) > 1e-5) { built.frontDoor.pivot.rotation.y = ang; lastDoor = ang; renderer.shadowMap.needsUpdate = true; }
 }
 
+const INDOOR_GAIN = 2.1;
+let lastRender = 0;
 function render() {
   camera.updateMatrixWorld();
   invVP.copy(camera.projectionMatrixInverse).premultiply(camera.matrixWorld);
@@ -127,13 +136,24 @@ function render() {
   su.uCamPos.value.copy(camera.position);
   sunDir.copy(built.sun.position).sub(built.sun.target.position).normalize();
   su.uSunDir.value.copy(sunDir);
-  renderer.render(scene, camera);
+  // eye adaptation: like a camera walking in from the garden, exposure opens up indoors (a pure function of
+  // the camera position, so frozen captures are deterministic)
+  const [px, py] = worldToPlan(camera.position.x, camera.position.y, camera.position.z);
+  const depth = Math.min(px - d.bounds.minX, d.bounds.maxX - px, py - d.bounds.minY, d.bounds.maxY - py);
+  const inside = ss(-0.3, 0.9, depth) * ss(H + 0.6, H - 0.2, camera.position.y);
+  inkUniforms.uExposure.value = mood.exposure * (1 + (INDOOR_GAIN - 1) * inside);
+  renderer.info.reset();
+  const now = performance.now();
+  const dt = lastRender ? Math.min(0.1, (now - lastRender) / 1000) : 0;
+  lastRender = now;
+  if (!post.render(dt)) renderer.render(scene, camera);
 }
 
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h, false);
+  post.setSize(w, h, pixelRatio());
   camera.aspect = w / h;
   for (const m of built.lines.materials) (m as any).resolution.set(w, h);
   rig = makeRig(makeCtx(w / h));
@@ -409,6 +429,10 @@ async function boot() {
   }
   document.body.classList.add('locked');
   // compile every program and upload every texture before scrolling is enabled
+  const bar = document.querySelector('#loader .bar') as HTMLElement | null;
+  onProgress((f) => { if (bar) bar.style.transform = `scaleX(${f})`; });
+  await allLoaded();
+  await moodReady;
   update(0);
   await renderer.compileAsync(scene, camera);
   const flags: [THREE.Object3D, boolean, boolean][] = [];

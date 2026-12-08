@@ -38,3 +38,22 @@ Living log for the build described in BRIEF.md. Newest entries at the top of eac
 - No failing verify rows.
 - Fixed after review and confirmed in the final capture: the rail and readout have a soft dark backing over bright interiors, and the phone room views look 24° down, not 14°.
 - Remaining look defects are listed worst-first in REPORT.md. None is wrong against the plan.
+
+## Realism pass (after the brief): phase A, light and materials
+Goal from the user: a "wow" experience, loading time no object. Plan: A light and materials, B real furniture
+models, C GSAP + Lenis scroll direction and room chapters, D light moods.
+- Poly Haven CC0 textures and HDRIs in `public/assets/ph` (ASSETS.md lists them), loaded through one
+  LoadingManager; the loader shows real progress and boot waits for every file.
+- Every surface is a PBR set (diffuse, normal, AO/rough/metal) at its real-world size; fabrics are
+  re-coloured by luminance and use sheen, floors and counters clearcoat.
+- The HDRI lights the scene and is the visible sky, rotated so its sun sits on the shadow sun's heading
+  (maths in `src/scene/mood.ts`). Indoors, image light is cut to 30 % inside the shell, so rooms are lit by
+  the windows and the sun; exposure opens 2.1× indoors (eye adaptation, a pure function of camera position).
+- Post chain (AO, bloom, grade/vignette/grain/fringe) in `src/scene/post.ts`. Materials tone-map and encode
+  themselves (ink.ts), so the buffer holds display colours with or without post and the paper stage is
+  untouched; post ramps in with the sky and is skipped while the drawing is on paper.
+- Bug found while tuning: the grade's S-curve went negative for bloom values above 1.5 and painted black-blue
+  blobs; values are now rolled off above 0.8 before grading.
+- Health row: `renderer.info` now counts every pass of a frame, not only the last, so the draw-call figure
+  (161, budget 300) includes the AO and post passes.
+- `npm run verify`: all 9 rows PASS (2026-12-08T00:52:58Z).
