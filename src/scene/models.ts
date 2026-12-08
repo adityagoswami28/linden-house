@@ -43,11 +43,13 @@ export interface AccessorySpec {
   /** degrees about the furniture's x axis (lean back) */
   tilt?: number;
   scale?: number;
+  /** only on pieces this test accepts (width, depth, height) */
+  when?: (w: number, d: number, h: number) => boolean;
 }
 
 export const ACCESSORY_MODELS: AccessorySpec[] = [
   { type: 'sofa', id: 'throw_pillows_01', res: '2k', at: (w, d) => [-w / 2 + 0.62, d / 2 - 0.36, 0.5], scale: 0.85 },
-  { type: 'bed', id: 'throw_pillows_01', res: '2k', at: (_w, d) => [0, d / 2 - 0.62, 0.55], scale: 0.85 },
+  { type: 'bed', id: 'throw_pillows_01', res: '2k', at: (_w, d) => [0, d / 2 - 0.62, 0.55], scale: 0.85, when: (w) => w >= 1.3 },
   { type: 'bed', id: 'hanging_picture_frame_02', res: '1k', at: (_w, d, _h, c) => [0, d / 2 + c.gap - 0.04, 1.22], scale: 1.25 },
   { type: 'table', id: 'modern_ceiling_lamp_01', res: '1k', at: (_w, _d, _h, c) => [0, 0, c.ceiling - 1.173] },
   { type: 'table', id: 'ceramic_vase_01', res: '1k', at: (_w, _d, h) => [0.1, 0.05, h], scale: 0.8 },

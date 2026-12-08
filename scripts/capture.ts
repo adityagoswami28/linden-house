@@ -1,8 +1,9 @@
 // npm run capture: builds the site and saves screenshots to artifacts/ at fixed progress values and
 // one standing view per room, at 1440x900 and 390x844. Fails if any image is one flat colour.
 import { execSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { blankness, frames, launch, open, serve } from './lib';
+import { topViewFrame } from '../src/plan/svg';
 import { derive } from '../src/plan/derive';
 import type { Plan } from '../src/plan/types';
 import { pointInPolygon } from '../src/plan/geom';
@@ -79,6 +80,8 @@ export function roomViews(plan: Plan, aspect = 1440 / 900) {
 export async function capture(opts: { build?: boolean } = {}) {
   if (opts.build !== false) execSync('npx vite build --logLevel warn', { stdio: 'inherit' });
   mkdirSync('artifacts', { recursive: true });
+  // start clean so a capture from an older plan (e.g. a room that no longer exists) cannot linger
+  for (const f of readdirSync('artifacts')) if (/^(p[0-9]|room-|ui-|top-walls).*\.png$/.test(f)) rmSync(`artifacts/${f}`);
   const plan = JSON.parse(readFileSync('data/plan.json', 'utf8')) as Plan;
   const server = await serve();
   const browser = await launch();
@@ -102,7 +105,8 @@ export async function capture(opts: { build?: boolean } = {}) {
     await shot(`ui-start-${vp.name}.png`, `?p=0`, vp, settle);
     await shot(`ui-end-${vp.name}.png`, `?p=1`, vp, settle);
   }
-  await shot('top-walls.png', '?view=top', { width: 1120, height: 820, dpr: 1 });
+  const tf = topViewFrame(derive(plan));
+  await shot('top-walls.png', '?view=top', { width: tf.widthPx, height: tf.heightPx, dpr: 1 });
   await browser.close();
   await server.close();
   writeFileSync('artifacts/capture.json', JSON.stringify(results, null, 2));

@@ -162,3 +162,24 @@ None.
 - **Overlay accuracy**: my overlays used plain boxes and a rough hiding test, so the alignment checks are good to about 1–2 cm, not pixel-exact. Furniture shapes inside their boxes (rounded corners, legs) were checked only by eye.
 
 The scripts and overlays are in `/private/tmp/claude-501/rv3/`. The ones to open are `ov2-<view>.png` (wireframe drawn over each view) and `ph-<room>.png` (each phone view next to its overlay).
+
+## Round 4: Linden House (three bedrooms), commit f807dde
+
+A fresh reviewer with no part in the code compared `top-model.png`, `top-diff.png`, `p0.20-desktop.png` and every
+room view against `data/plan.json`, projecting plan corners through the recomputed camera poses.
+
+**Result: 0 items wrong against plan, 6 suspect.**
+- All 15 wall gaps (7 doors and openings, 8 windows below the cut) sit at their plan edges; the bath and en-suite
+  windows (sill 1.5 m) correctly show no gap. Room labels and areas match the printed `expect` values.
+- Living, hall, bed2, bed3, bath, en-suite and master views: every visible piece lands within ~20–50 px of its
+  projected plan position, with the right facing.
+- Suspect, and what I did with each:
+  1. Sheet dimension text partly broken at p0.20: the pen is still drawing at that progress (dimensions ink last),
+     so this is the animation. Not changed.
+  2. Furniture placement on the perspective sheet can only be judged roughly: accepted; the room views cover it.
+  3. Hall view mostly blank wall: plan-correct; the view picker's choice. Listed in REPORT.md as a look defect.
+  4. Bath and en-suite terrazzo reads like carpet: look defect, listed.
+  5. En-suite vanity mirror in front of `win_ensuite` (window y 1.4–2.4, vanity y 1.7–2.7): **real design clash.**
+     Fixed by moving the vanity to y 3.2 (span 2.7–3.7); plan checks still pass.
+  6. Stale `room-bedroom-*` captures from the old plan: capture now clears its own PNGs before shooting, and the
+     top-walls shot is sized from the plan.

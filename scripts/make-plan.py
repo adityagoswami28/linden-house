@@ -108,7 +108,7 @@ furniture = [
     f('toilet', 'toilet', 'bath', [0.38, 0.65, 0.78], [11.42, 3.35], 270),
     # en-suite
     f('shower', 'shower', 'ensuite', [1.2, 0.95, 2.1], [13.69, 0.585], 180),
-    f('vanity_ensuite', 'vanity', 'ensuite', [1.0, 0.5, 0.85], [14.04, 2.2], 270),
+    f('vanity_ensuite', 'vanity', 'ensuite', [1.0, 0.5, 0.85], [14.04, 3.2], 270),
     f('toilet_ensuite', 'toilet', 'ensuite', [0.38, 0.65, 0.78], [12.19, 1.1], 90),
 ]
 chains = [

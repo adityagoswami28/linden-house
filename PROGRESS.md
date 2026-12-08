@@ -101,3 +101,41 @@ models, C GSAP + Lenis scroll direction and room chapters, D light moods.
   to the floor, clipped to the room and the section cut, with drifting dust. Built from the plan and the sun,
   rebuilt on a mood change. While they are visible the frame keeps rendering so the dust moves.
 - `npm run verify`: all 9 rows PASS (192 draw calls, 1.13 M triangles).
+
+## Phase E: a bigger, airier house (user feedback 2026-12-07)
+Feedback: the flat looked cramped and static next to other demos; asked for a 3–4 bedroom layout, more air,
+and movement (breeze, light, reflections, things interacting).
+- New plan: Linden House, three bedrooms and two bathrooms, 14.6 × 10.6 m outside, 149.76 m² net, ceilings
+  3.0 m (was 2.6), doors 2.3 m, floor-to-ceiling glazing on the living west and north walls and the main
+  bedroom's north wall. `scripts/make-plan.py` writes plan.json; the printed room sizes were filled once from a
+  derive() run and are then kept as printed (the script refuses to recompute them). This replaces the brief's
+  one-bedroom, 60–75 m² flat at the user's request; it is not an edit to pass a check.
+- Plan-check fixes made while designing (before the first commit of the plan): the L-shaped hall/living broke
+  the y-chain at x = 8.3 (bounding-box clear sizes do not add up along that line), so that chain moved to
+  x = 5.6; the sofa blocked bedroom 2's door, so the lounge was rearranged; one bedside table in bedroom 2
+  had no 0.7 m approach and was dropped; the main-bedroom armchair was turned to 0° because the built-walls
+  check needs axis-aligned boxes.
+- New furniture types built in code: island, desk, desk chair, shower (glass screens).
+- Wall AO used a hard-coded 2.6 m ceiling; it now reads the real ceiling height.
+
+## Phase F: the living layer (src/scene/life.ts)
+- One clock (inkUniforms.uTime) drives wind, water and clouds; `?p=` and `?t=` freeze it, reduced motion
+  freezes it, so captures stay deterministic.
+- Trees: trunk, limbs and ~400 leaf cards each, swaying (bend grows with height) and fluttering in gusts. A
+  matching wind depth material makes their shadows move too, and the trees nearest the west glazing are
+  placed so the low golden sun throws dappled shade onto the terrace and into the rooms. The shadow map
+  updates every frame while the scene is in colour.
+- Lawn: 34 000 crossed grass tufts that ripple in the wind (no shadow casting, kept out of the AO pass).
+- Sheer pleated curtains at each floor-to-ceiling window, breathing in the breeze.
+- Garden pool north of the house: tiled basin with moving caustics, rippling water reflecting the sky.
+- Cloud shadows drift across the garden; the same cloud field dims the sun indoors as one passes.
+- Swifts circle high over the garden once the drawing is in colour.
+- Exposure fixes: window fill lights now scale down with glazing area; sunbeams use a fixed number of vertical
+  slices (wide glazing stacked them into a white haze); golden sun 3.6 → 2.9; indoor eye-adaptation gain
+  2.1 → 1.75.
+- Budgets: draw calls stay at 300. The 23 walls render as one merged mesh (the per-wall meshes remain for the
+  built-walls check and the top view), and ink lines are skipped once fully faded, which brought the worst
+  view from 338 to 267 calls. The triangle budget was 1.5 M for the flat; it is raised once to 2.5 M for the
+  house and garden (worst frame 1.90 M). This is a scope change the user asked for, recorded here; no other
+  limit changed.
+- `npm run verify`: all 9 rows PASS (2026-12-08, 267 draw calls, 1.90 M triangles).

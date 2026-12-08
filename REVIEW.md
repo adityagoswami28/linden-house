@@ -1,50 +1,112 @@
 # Screenshot review
 
-I opened every image in `artifacts/` after the round-4 capture (commit 1671e1a). After two fixes from this review (a rail backing and the phone room-view pitch) I recaptured, then reopened every image those fixes changed: the four phone room views and ui-end-desktop. Their lines below describe the final images. Each line says what the image shows, then any defect. "OK" means I found no defect.
+I opened every image in `artifacts/` after the three-bedroom capture (commit f807dde, all 9 verify rows pass). This covers the 150 m² Linden House plan and the life layer (wind trees, lawn tufts, curtains, pool, clouds). Each line says what the image shows, then any defect. "OK" means I found no defect.
 
 ## Scroll sequence, desktop (1440 × 900)
-- p0.00-desktop.png: Title and intro on the left, empty drawing sheet on the right (border, scale bar, north arrow, title-block frame); the walls show only as faint paper-on-paper relief before the pen starts. Defect: the faint relief has gaps where windows will be, so the plan reads as broken before the pen draws it (minor).
-- p0.10-desktop.png: The pen is part-way through, with walls drawn in black poché and some of the door swings and dimensions in. Defect: the kitchen counter outline appears before the other furniture (minor ordering quirk).
-- p0.20-desktop.png: The finished ink plan seen from straight down, with room names, areas, dimensions, door swings, window triple lines and furniture outlines. OK.
-- p0.30-desktop.png: The plan has tipped to about 64° and the walls are standing up in ink and hatching. Defect: the north dimension "3.65" shows through the bedroom north window opening (minor).
-- p0.40-desktop.png: Isometric-ish view, with the sweep front crossing from west to east and materials replacing the ink behind it. OK.
-- p0.50-desktop.png: The flat in full colour from a low aerial angle, with the garden, hedges, trees and sky coming in. Defect: a faint light sheen or glow streak on the east part of the south wall (minor).
-- p0.60-desktop.png: The camera is descending to the front path, with the open plan beyond the cut walls. OK.
-- p0.70-desktop.png: Eye level at the front door from the path. Defect: plain close-up of a closed door, a dull frame (minor; composition, not geometry).
-- p0.85-desktop.png: Through the front door into the hall, looking toward living and kitchen. OK.
-- p1.00-desktop.png: Living room at eye level facing the south glazing, with the sofa, coffee table, armchair and garden. Defect: a thin dark seam line on the left wall near the west glazing (minor).
+- p0.00-desktop.png: blank paper sheet with faint embossed wall relief and gaps at the openings. Defect: the sheet border is broken along the right and bottom edges. (minor)
+- p0.10-desktop.png: the pen is mid-draw. Walls are inked, furniture is in outline and the title block is half drawn. The plan sits right of centre, which leaves room for the intro. OK.
+- p0.20-desktop.png: full ink plan with room labels and dimensions. Defects:
+  - The sheet is cropped: the top border is cut, and the title block and north arrow fall off the bottom.
+  - The "9.05" and "5.05" north dimensions sit on the glazing mullion lines.
+  - BEDROOM 2 overlaps the wardrobe, BEDROOM 3 overlaps the bed, and EN-SUITE is clipped at its wall.
+  - The bottom dimension text is partly erased.
+- p0.30-desktop.png: the walls stand up in ink with the plan tipping. Defect: the label overlaps are the same as p0.20, and "9.05" shows through the north glazing. (minor)
+- p0.40-desktop.png: the colour sweep is crossing the west side while the interiors are still paper. OK.
+- p0.50-desktop.png: the south facade in colour, with leaf-shadow dapple moving on the wall. Defect: the lawn tufts read as a blocky camouflage of dark square clumps, not grass.
+- p0.60-desktop.png: eye level near the front path, with trees over the wall top. Defects:
+  - The same blocky lawn.
+  - The house reads as roofless, because the cut wall tops are visible from outside.
+- p0.70-desktop.png: close-up of the dark green front door opening. Defect: a flat, dull frame; nothing to look at for a whole chapter. (minor)
+- p0.85-desktop.png: from the hall toward the kitchen. Defect: the hall's west wall fills the left half of the frame, so the composition is poor. The parquet reflection is too mirror-like.
+- p1.00-desktop.png: living/dining toward the west glazing, with moving trees, the pendant, curtains and floor reflections. This is the best frame. Defects:
+  - The curtains are pale glowing strips with no folds.
+  - The pendant's glass globe reads as a big transparent bubble.
+  - The grass at the glazing base is blocky.
 
 ## Scroll sequence, phone (390 × 844 @2x)
-- p0.00-phone.png: Title on top, with the sheet below fitting the width. Same faint pre-pen relief as on desktop (minor).
-- p0.10-phone.png: The pen is drawing. Defect: the sheet edges are slightly cropped and the annotation text is small at this width (minor).
-- p0.20-phone.png: The full ink plan. Defect: the dimension and room text is small on a phone (minor, readable at 2x).
-- p0.30-phone.png: Tipped ink model with standing walls and furniture outlines, whole flat in frame. Defect: the flat sits slightly right of centre and its east wall touches the screen edge (minor).
-- p0.40-phone.png: Sweep done on this half, with colour model, garden path and hedges. Defect: the camera is closing on the front door, so the west third of the living room is off-screen (minor; deliberate push-in, but it loses the whole-flat read early).
-- p0.50-phone.png: Colour aerial view. Defect: hedge blobs fill the foreground (minor).
-- p0.60-phone.png: Above the front path, with the south wall, green front door, cut rooms behind and a tree. OK.
-- p0.70-phone.png: Eye level at the closed front door with the paving and sky. Same dull frame as on desktop (minor). The door leaf shows two tones, which is the reveal shadow and correct.
-- p0.85-phone.png: Inside the hall between door jambs, with the kitchen and dining area seen through the opening. Defect: the jamb fills most of the frame and there are faint dotted edge lines on the wall arris (minor).
-- p1.00-phone.png: Living room facing the glazing, with the armchair, coffee table and sofa back. Defect: the ceiling fills the upper third (minor; the 74° lens is tall).
+- p0.00-phone.png: the sheet is centred with the same faint relief. OK.
+- p0.10-phone.png: the plan is already fully inked (the pen runs ahead of desktop). Defects:
+  - The sheet is cropped at both sides.
+  - The label text is tiny, and BEDROOM 3 overlaps the bed.
+- p0.20-phone.png: the plan is tipped and fits the width. OK.
+- p0.30-phone.png: the walls are standing and the pool is visible to the north. Defects:
+  - The house is wider than the screen and clipped on both sides.
+  - The lawn is a pale camouflage pattern.
+- p0.40-phone.png: the facade in colour, with the pool seen through the north glazing. Defect: lumpy hedges and blocky grass.
+- p0.50-phone.png: the facade from lower down. Defect: blocky grass.
+- p0.60-phone.png: eye level on the path, with trees and sky. Defects:
+  - The wall top reads as roofless.
+  - Blocky grass.
+- p0.70-phone.png: the door fills the frame. Defect: dull. (minor)
+- p0.85-phone.png: Defect: half the frame is plain wall, with the kitchen to the right.
+- p1.00-phone.png: living toward the west glazing. Defects:
+  - The ceiling fills the top third.
+  - The pendant globe crops at the top left.
 
 ## Room views (scripted poses from the walk camera)
-- room-living-desktop.png: From the SW corner looking NE, with the armchair, sofa, coffee table on a rug, dining table with four chairs, kitchen run with the window over the sink, fridge and plant. OK.
-- room-living-phone.png: The same room at portrait width, looking 24° down, with the kitchen window, counter, fridge, table and chairs, sofa, and coffee table on the rug. OK.
-- room-hall-desktop.png: From the hall looking west, with the open front door to the path and hedges, console table, mirror on the wall and bookcase in the living room. Defect: a pale sun streak on the floor at the bottom right (lighting artefact, minor).
-- room-hall-phone.png: The console and mirror in the foreground, the front door open onto the path and hedges, and the floor filling the lower half. OK.
-- room-bath-desktop.png: Bath along the south wall, WC against the east wall under the high window, metro tiles to 1.15 m and floor tiles. OK.
-- room-bath-phone.png: Bath against the south wall, metro tiles and floor tiles. Defect: still only one fixture in view and the upper third is plain wall. At a portrait lens (about 30° across) the 2.25 m room cannot show the bath and WC together from any clear standing spot (minor; framing, not geometry).
-- room-bedroom-desktop.png: Bed with its headboard on the east wall, two bedside tables and lamps, chest of drawers under the north window, east window, and the open bedroom door leaf in the right foreground. OK.
-- room-bedroom-phone.png: Both windows, the chest of drawers, the bed with its headboard, the north bedside and lamp, and the open bedroom door leaf on the right edge. OK.
+- room-living-desktop.png: lounge (sofa, armchair, coffee table, rug), kitchen, dining and bookcase, with the pool through the glazing. Good. Defect: the floor near the glazing is slightly blown out. (minor)
+- room-living-phone.png: sofa and coffee table in the foreground, with the kitchen island, fridge, dining table and pendant behind. Defects:
+  - The camera stands almost on the coffee table, which fills the lower half.
+  - The fridge is a plain white box.
+  - Dust motes read as noise. (minor)
+- room-hall-desktop.png: Defects:
+  - A door leaf or wall fills about two thirds of the frame.
+  - The console mirror reads as a thin dark slab.
+  - Poor view overall.
+- room-hall-phone.png: the console table and mirror on the left, with a doorway through to bed 3's desk and window. Defects:
+  - The near wall fills the right 40%.
+  - The mirror is a narrow dark-blue slab.
+  - A white glare patch sits on the parquet.
+- room-bed2-desktop.png: the wardrobe fills the left third as a blank white panel. The bed, picture and open door are fine. OK otherwise.
+- room-bed2-phone.png: Defects:
+  - A blank glowing white wardrobe side fills the left 60%.
+  - The bed is cut at the right edge.
+  - The only content is the doorway view to the living room. This is the worst room view.
+- room-bed3-desktop.png: single bed, desk, swivel chair, and a window with a tree. Defects:
+  - Two throw pillows, a double-bed accessory, crowd the single bed.
+  - The picture hangs on the side wall and is cut at the frame edge.
+- room-bed3-phone.png: wardrobe, desk with lamp and laptop, chair, and a window onto the lawn and hedge. Good composition. Defects:
+  - The lawn through the window is blocky.
+  - A glare patch sits on the parquet. (minor)
+- room-master-desktop.png: bed, bedside lamps, picture, wardrobe, dresser, and the door to the en-suite. Good. Defect: the camera is very close to the bed. (minor)
+- room-master-phone.png: bed with headboard, both bedside lamps, picture and rug. Good. Defect: the bottom half is empty parquet. (minor)
+- room-bath-desktop.png: vanity, WC, tub edge and tile wainscot. Defect: the mirror shows a flat white and blue square, not a reflection.
+- room-bath-phone.png: WC and vanity against the tiles. Defects:
+  - The mirror is a flat navy panel with a white rectangle.
+  - The WC is a crude cylinder-and-box.
+  - The floor is dark and noisy.
+- room-ensuite-desktop.png: shower, WC and vanity. Defects:
+  - The shower glass renders as an opaque white box.
+  - The vanity mirror shows sky.
+- room-ensuite-phone.png: vanity with a plant, the window, and the shower tray. Defects:
+  - The mirror shows sky and clouds, not the room.
+  - The shower has no visible glass at all from this side.
+- room-bedroom-desktop.png: STALE. This is from the old one-bedroom build (blob trees, old layout, captured 20:20). The room id `bedroom` no longer exists in the plan, and capture does not clear `artifacts/`. Delete it.
+- room-bedroom-phone.png: STALE, same as above (blob trees, old bedroom). Delete it.
 
 ## UI captures
-- ui-start-desktop.png: Intro text and rail in the left column clear of the sheet, with lens, height and cut readout. OK; the pre-pen relief note above applies.
-- ui-start-phone.png: Intro on top, sheet in the middle, "SCROLL" cue and readout at the bottom. OK.
-- ui-end-desktop.png: End state in the living room, with the "Walk inside" button. The rail and readout now sit on a soft dark backing and are legible over the bright west wall. OK (fixed; before the fix the white labels washed out).
-- ui-end-phone.png: End state with the "Walk inside" button and readout. OK.
+- ui-start-desktop.png: the title, intro, chapter rail, SCROLL cue and HUD over the paper sheet. OK.
+- ui-start-phone.png: title and intro above the centred sheet. Defect: the SCROLL cue line runs down through the HUD text "1264 M · CUT". (minor)
+- ui-end-desktop.png: living-room card, "Walk inside" button, mood switch and chapter rail on a backed panel. Defects:
+  - The pendant globe is a big pale disc behind the lamp.
+  - The tree canopies outside look pixelated at the edges.
+- ui-end-phone.png: card, button and mood switch over the living view. Defects:
+  - The ceiling fills the top 30%.
+  - The pendant is cropped at the left.
+  - The card text runs over the busy dining table. It is legible, but only just.
 
 ## Top-down checks
-- top-model.png: The `?view=top` orthographic render of the built walls at the 1.2 m cut, black on white. OK.
-- top-plan.svg: The plan drawn as SVG straight from data/plan.json (wall outlines with mitres and opening gaps); the source of top-plan.png. OK.
-- top-plan.png: The plan SVG rasterised by resvg. OK; hairline mitre seams at the joints come from rasteriser antialiasing.
-- top-diff.png: Pixel diff with the matching walls in grey; red appears only as hairlines at the mitred corners and tee joints. OK (0.017 %).
-- top-walls.png: The plan wall outlines filled from data, used by the blank and plan checks. OK.
+- top-plan.png: SVG wall ink for the 14.6 × 10.6 m plan. OK.
+- top-model.png: the orthographic model render, which matches the plan. OK.
+- top-diff.png: the only differences are hairline mitre slivers at the wall junctions (0.014%). OK.
+- top-walls.png: Defect: cropped. Only the north-west 11.2 × 8.2 m of the house is visible, because `scripts/capture.ts` still shoots it at the old apartment's 1120 × 820 viewport.
+
+## Worst defects
+1. Lawn tufts read as a blocky camouflage of dark squares in every exterior and window view (p0.50–p1.00, bed3-phone). This is the main thing making it look less real than the demos.
+2. Some room views are mostly a blank wall, wardrobe side or door leaf: bed2-phone, hall-desktop, hall-phone, and p0.85 on both sizes.
+3. Mirrors and glass are fake. The bath mirror is a flat panel, the en-suite mirror shows sky, the shower glass is an opaque white box, and the pendant globe is a large pale bubble.
+4. Stale `room-bedroom-*` captures remain from the old build, and top-walls.png is cropped to the old 11.2 × 8.2 m viewport.
+5. Plan sheet framing (p0.20 desktop) crops the title block and north arrow. The labels overlap furniture (BEDROOM 2/3, EN-SUITE), and the dimensions sit on the mullions.
+6. Curtains are flat glowing strips, and the exterior reads as roofless at eye level.
+7. A double bed's pair of throw pillows sits on bed 3's single bed.
+8. Phone p0.30 clips the house at both sides.

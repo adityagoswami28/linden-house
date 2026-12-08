@@ -41,6 +41,24 @@ export function cloudAt(wx: number, wz: number, t: number) {
 }
 
 // ---------------------------------------------------------------- textures (drawn in code)
+/** Canvas pixels are premultiplied, so fully transparent texels are black and mipmaps darken cut-out edges.
+ * Rebuild the texture with every transparent texel carrying the average opaque colour (alpha kept). */
+function bleed(c: HTMLCanvasElement) {
+  const g = c.getContext('2d')!;
+  const im = g.getImageData(0, 0, c.width, c.height);
+  const px = im.data;
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200) { sr += px[i]; sg += px[i + 1]; sb += px[i + 2]; n++; }
+  const ar = n ? sr / n : 128, ag = n ? sg / n : 128, ab = n ? sb / n : 128;
+  for (let i = 0; i < px.length; i += 4) {
+    const a = px[i + 3] / 255;
+    if (a < 0.999) { px[i] = px[i] * a + ar * (1 - a); px[i + 1] = px[i + 1] * a + ag * (1 - a); px[i + 2] = px[i + 2] * a + ab * (1 - a); }
+  }
+  const t = new THREE.DataTexture(new Uint8Array(px.buffer.slice(0)), c.width, c.height, THREE.RGBAFormat);
+  t.flipY = true; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
 function leafTexture() {
   const S = 512;
   const c = document.createElement('canvas'); c.width = c.height = S;
@@ -66,9 +84,7 @@ function leafTexture() {
     g.strokeStyle = `hsla(${hue} 30% ${lig + 20}% / 0.35)`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -len / 2); g.lineTo(0, len / 2); g.stroke();
     g.restore();
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+  return bleed(c);
 }
 
 function grassTuftTexture() {
@@ -76,17 +92,16 @@ function grassTuftTexture() {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   const r = rng(17);
-  for (let k = 0; k < 70; k++) {
-    const x0 = W * (0.15 + r() * 0.7), lean = (r() - 0.5) * W * 0.5, h = H * (0.45 + r() * 0.55), w = 3 + r() * 5;
+  // blades rise from a narrow clump and fan out, so the tuft reads as a fan, not a square
+  for (let k = 0; k < 90; k++) {
+    const x0 = W * (0.42 + r() * 0.16), lean = (x0 - W / 2) * 5 + (r() - 0.5) * W * 0.45, h = H * (0.3 + r() * 0.7), w = 2 + r() * 3.5;
     const hue = 70 + r() * 30, lig = 26 + r() * 24;
     const gr = g.createLinearGradient(0, H, 0, H - h);
-    gr.addColorStop(0, `hsl(${hue} 40% ${lig * 0.6}%)`); gr.addColorStop(1, `hsl(${hue + 8} 45% ${lig + 14}%)`);
+    gr.addColorStop(0, `hsl(${hue} 38% ${lig * 0.85}%)`); gr.addColorStop(1, `hsl(${hue + 8} 45% ${lig + 14}%)`);
     g.fillStyle = gr;
     g.beginPath(); g.moveTo(x0 - w, H); g.quadraticCurveTo(x0 + lean * 0.3, H - h * 0.6, x0 + lean, H - h); g.quadraticCurveTo(x0 + lean * 0.3 + w * 0.3, H - h * 0.6, x0 + w, H); g.fill();
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
+  return bleed(c);
 }
 
 /** sheer linen: fine weave, a few slubs; alpha comes from the material */
@@ -201,7 +216,7 @@ function grass(acc_: Acc, region: (p: Vec2) => boolean, count: number, seed: num
     const a = r() * Math.PI * 2, rad = reach * Math.pow(r(), 0.75);
     const pt: Vec2 = [centre[0] + Math.cos(a) * rad * 1.25, centre[1] + Math.sin(a) * rad];
     if (!region(pt)) continue;
-    const h = 0.12 + r() * 0.16, w = 0.16 + r() * 0.14, yaw = r() * Math.PI;
+    const h = 0.14 + r() * 0.2, w = 0.22 + r() * 0.16, yaw = r() * Math.PI;
     const [x, , z] = planToWorld(pt[0], pt[1], 0);
     const ph = r() * 6.28 + pt[0] * 0.4 + pt[1] * 0.25; // neighbours move together, like a wave over the lawn
     for (let k = 0; k < 2; k++) {
@@ -301,8 +316,8 @@ export function buildLife(d: Derived, o: LifeOptions) {
   const treeClear = (p: Vec2) => clear(p) && !placed.some(([q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.4);
   grass(tufts, treeClear, 34000, 33, [cx, cy], 24);
   const tuftTex = grassTuftTexture();
-  const tuftMat = std({ map: tuftTex, color: '#aebf82', roughness: 0.9, side: THREE.DoubleSide, outdoor: true, plain: true, twoSided: true, wind: 'sway', polygonOffset: false });
-  tuftMat.alphaTest = 0.4;
+  const tuftMat = std({ map: tuftTex, color: '#e2edb6', roughness: 0.9, side: THREE.DoubleSide, outdoor: true, plain: true, twoSided: true, wind: 'sway', polygonOffset: false });
+  tuftMat.alphaTest = 0.5;
   const tuftMesh = new THREE.Mesh(toGeo(tufts), tuftMat);
   tuftMesh.receiveShadow = true; tuftMesh.userData.noAO = true; tuftMesh.name = 'life:grass';
   outdoor.add(tuftMesh);

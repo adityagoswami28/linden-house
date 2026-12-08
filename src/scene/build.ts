@@ -122,7 +122,7 @@ function makeMaterials(clip: THREE.Plane[]) {
     books: std({ ...base, color: '#ffffff', roughness: 0.7 }),
     rug: std({ ...base, map: rugTexture(), roughness: 1, sheen: 0.7, sheenRoughness: 0.8, sheenColor: '#fff3e0' }),
     mirror: std({ ...base, color: '#dfe6e8', roughness: 0.02, metalness: 1 }),
-    glass: std({ ...base, color: '#dbeaee', roughness: 0.03, transparent: true, opacity: 0.16, envMapIntensity: 1.8 }),
+    glass: std({ ...base, color: '#dbeaee', roughness: 0.03, transparent: true, opacity: 0.1, envMapIntensity: 1.2 }),
   };
   furniture.glass.depthWrite = false;
   furniture.books.vertexColors = true;
@@ -582,7 +582,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
       parts = parts.filter((pt) => pt.accessory);
     }
     for (const a of ACCESSORY_MODELS) {
-      const asrc = a.type === f.spec.type && models.get(a.id);
+      const asrc = a.type === f.spec.type && (!a.when || a.when(...f.spec.size)) && models.get(a.id);
       if (!asrc) continue;
       // free space between the piece's back edge and the room boundary (for things hung on the wall behind it)
       const room = d.roomById.get(f.spec.room)!;
@@ -620,7 +620,8 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
       g.setAttribute('color', new THREE.BufferAttribute(buf, 3));
     }
     const m = new THREE.Mesh(g, M.furniture[k]);
-    m.castShadow = k !== 'rug'; m.receiveShadow = true;
+    m.castShadow = k !== 'rug' && k !== 'glass'; m.receiveShadow = true;
+    if (k === 'glass') { m.userData.noAO = true; m.renderOrder = 2; } // see-through: no AO, no sun shadow
     m.name = `furniture:${k}`;
     furnRoot.add(m);
   }

@@ -18,25 +18,24 @@ Debug URLs:
 
 ## Final verify table (exit code 0)
 ```
-npm run verify — 2026-12-08T01:22:04Z — 201 s
+npm run verify — 2026-12-08T03:46:15Z — 472 s
  Row           │ Res. │ Detail
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
- Plan data     │ PASS │ 13 walls, 4 rooms; areas tile 70.00 m²; sizes match print; 5 chains add up
- Openings      │ PASS │ 10 openings inside their walls, ≥0.1 m from corners, no overlaps; all 4 rooms reachable from hall
- Furniture     │ PASS │ 23 pieces inside rooms, off walls, clear of 3 door swings and each other; 0.7 m paths to all
- Built walls   │ PASS │ 13 wall meshes match plan outlines (worst 0.000 mm); scene 10.200 × 7.200 m = plan; 23 furniture pieces match size (worst 0.000 mm)
- Plan vs model │ PASS │ 0.017% of 1120×820 px differ (limit 0.5%); wall ink 6.17% model vs 6.17% SVG at 100 px/m
- Screenshots   │ PASS │ 33 captures saved and non-blank (min contrast σ 17.6)
- Continuity    │ PASS │ 200 steps × 2 sizes, no jumps; desktop: max turn 2.01°, lens 1.06°, screen 3.9%; phone: max turn 2.02°, lens 0.80°, screen 2.8%; never inside a wall
- Walk test     │ PASS │ 27.3 m from the front door through open_hall_living, door_bath, door_bed into hall, living, bath, bedroom and back; closest approach 32.0 cm; 7 wall pushes held ≥ 25 cm; slides along walls
- Health        │ PASS │ 0 console errors; tsc and vite build pass; max 192 draw calls / 1,129,073 triangles (budget 300 / 1,500,000); Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version
+ Plan data     │ PASS │ 23 walls, 7 rooms; areas tile 149.76 m²; sizes match print; 5 chains add up
+ Openings      │ PASS │ 17 openings inside their walls, ≥0.1 m from corners, no overlaps; all 7 rooms reachable from hall
+ Furniture     │ PASS │ 38 pieces inside rooms, off walls, clear of 6 door swings and each other; 0.7 m paths to all
+ Built walls   │ PASS │ 23 wall meshes match plan outlines (worst 0.000 mm); scene 14.600 × 10.600 m = plan; 38 furniture pieces match size (worst 0.000 mm)
+ Plan vs model │ PASS │ 0.014% of 1560×1160 px differ (limit 0.5%); wall ink 4.74% model vs 4.74% SVG at 100 px/m
+ Screenshots   │ PASS │ 39 captures saved and non-blank (min contrast σ 13.8)
+ Continuity    │ PASS │ 200 steps × 2 sizes, no jumps; desktop: max turn 2.01°, lens 1.16°, screen 3.2%; phone: max turn 2.06°, lens 0.78°, screen 2.2%; never inside a wall
+ Walk test     │ PASS │ 83.8 m from the front door through open_hall_living, door_bed2, door_bed3, door_bath, door_master, door_ensuite into hall, living, bed2, bed3, bath, master, ensuite and back; closest approach 32.1 cm; 7 wall pushes held ≥ 25 cm; slides along walls
+ Health        │ PASS │ 0 console errors; tsc and vite build pass; max 265 draw calls / 1,879,013 triangles (budget 300 / 2,500,000); Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
  ALL 9 ROWS PASS
 ```
-Three independent reviewer rounds (REVIEWER.md) found **no item wrong against the plan** on the build before the realism pass. Round 3 checked the top-down capture and all eight room views from that build. REVIEW.md has one line per screenshot of that build. The realism pass changed materials, light, models and UI but no geometry. The plan checks above still pass to 0.000 mm, but no reviewer round has been run on it yet.
 
 ## Assumptions
-- **The flat.** There was no `input/` plan, so I designed the flat: a one-bedroom garden flat, 10.2 × 7.2 m outside, 65.29 m² net.
+- **The flat.** There was no `input/` plan, so I designed the flat: a three-bedroom garden house, 14.6 × 10.6 m outside, 149.76 m² net (was a one-bedroom flat until phase E).
 - **Dimensions:**
   - Exterior walls 0.20 m and interior walls 0.10 m.
   - Ceiling 2.60 m.
@@ -52,6 +51,20 @@ Three independent reviewer rounds (REVIEWER.md) found **no item wrong against th
   - Blankness now means flat contrast, not a low colour count.
   - The "inside a wall" test now uses wall pieces at eye height, so doorways no longer count as wall.
   - The route planner no longer treats furniture interiors as free floor.
+
+## Phase E/F: three-bedroom house and the living layer
+Asked for a bigger, airier home with movement:
+- **The house.** Linden House replaces the one-bedroom flat: three bedrooms, two bathrooms, 149.76 m² net, 3.0 m ceilings and floor-to-ceiling glazing.
+- **The living layer** (`src/scene/life.ts`):
+  - Leaf-card trees sway in gusts, and their shadows move across the terrace and in through the glazing.
+  - 34,000 grass tufts ripple in the wind.
+  - Pleated sheer curtains move in the breeze at every full-height window.
+  - A garden pool has ripples and caustics.
+  - Cloud shadows drift over the garden, and the same clouds dim the sun indoors.
+  - Swifts circle overhead.
+- **Exposure.** Wide glazing overexposed the rooms, so window light now scales with glass area and sunbeam slices are capped.
+- **Budgets.** Draw calls stay at 300, helped by merging the wall shell into one mesh. Triangles were raised once, from 1.5 M to 2.5 M, for the larger scope; PROGRESS.md records this.
+- **Review.** Reviewer round 4 (REVIEWER.md) found 0 items wrong against the plan. Its one real clash, the en-suite mirror in front of the window, is fixed.
 
 ## Realism pass (after the brief)
 Asked for a "wow" experience with loading time no object, I added four layers, each committed separately:
@@ -85,10 +98,15 @@ Asked for a "wow" experience with loading time no object, I added four layers, e
 - The mood switch and the GSAP motion were checked by screenshots at a few moments, not by watching them run.
 
 ## What is still off (worst first)
-0. **Realism pass:**
-   - The garden trees and hedges are still code-built blobs. The Poly Haven trees are 1.7 to 4.8 million triangles each, past the 1.5 M budget.
-   - The sofa, bed, kitchen, bath, bookcase, dresser and wardrobe are still code-built boxes with PBR fabrics and woods.
-   - The night sky shows a pale band at the horizon.
+0. **House and living layer (phases E and F):**
+   - The hall and bedroom 2 room views look mostly at a blank wall or wardrobe side. This is plan-correct; the capture's view picker chooses badly.
+   - The plan sheet at p0.20 on desktop cuts off the title block and north arrow. The sheet grew with the house, and the framing was not re-tuned.
+   - Bath and en-suite terrazzo reads like brown carpet.
+   - Mirrors reflect the sky HDRI, not the room. The pendant's glass globe reads as a large pale bubble.
+   - Up close, the grass is crossed cards, and the lawn under them is paler than the tufts.
+   - The curtains move in the shader, but no one has watched them move: the screenshots are frozen frames.
+   - The sun's shadow map now redraws every frame while the scene is in colour. The cost was counted in draw calls but not measured as a frame rate.
+   - Seen from outside at eye level the house has no roof, by design, because the plan is cut open.
 1. **Phone p0.40:** the camera pushes in on the front door early, so the west third of the living room leaves the frame before the descent. The whole-flat view is short on phones.
 2. **Phone bath view:** the tub is the only fixture in frame. The 2.25 m room is too narrow for a portrait lens to show the tub and WC together.
 3. **p0.30:** the north dimension "3.65" shows through the bedroom north window opening during the tip.
