@@ -75,5 +75,26 @@ Round 2 summary: **wrong against plan: none.** Three items were uncertain:
 
 None of these is a disagreement with the plan.
 
+## Round 3 (final): all nine images from the final build
+A third reviewer, fresh, checked `top-model.png` and all eight room views from the final `npm run verify` run. Those images were written 18:56–18:58 and verify.txt at 18:57:59. Nothing but Markdown changed after that run. The reviewer drew a wireframe of the plan over each view and compared it with the image.
+
+- **top-model.png: OK.** 56,700 wall pixels were expected from the plan and 56,700 rendered, with **0 px different**. Exterior walls are 0.2 m and interior walls 0.1 m. All nine openings below the cut show as gaps, and win_bath (sill 1.4 m) correctly shows none.
+- **room-living-desktop: OK.**
+  - The walls, the west glazing, the kitchen window (sill 1.05 m, head 2.1 m) and the opening to the hall are correct.
+  - The plant, armchair, counter, fridge, table and four chairs (two facing south, two facing north), sofa (facing west), coffee table and rug are correct.
+- **room-hall-desktop: OK.** The front door leaf is open 90° and hinged at x = 7.35. The console faces west against the east wall, and the bookcase and sofa can be seen through the opening.
+- **room-bath-desktop: OK.** The window (sill 1.4 m, head 2.1 m), the bathtub (facing north) and the WC (cistern on the east, facing west) are correct.
+- **room-bedroom-desktop: OK.** Both windows, the bed with its headboard on the east wall, both bedside tables, the dresser (facing south) and the open door leaf are correct.
+- **room-living-phone: OK.** The kitchen window, counter, fridge, table and chairs, sofa, coffee table and rug are correct.
+- **room-hall-phone: OK.** The front door leaf, the console and the jamb are correct.
+- **room-bath-phone: OK.** The bathtub and south wall are correct. The WC is about 50° off-axis, outside the 38° horizontal view, so it is correctly not shown.
+- **room-bedroom-phone: OK.** The windows, dresser, north bedside table, bed and door leaf are correct.
+
+Round 3 summary: **wrong against plan: none.** The uncertain items, none of which disagrees with the plan:
+- The garden, trees and path outside the flat are not plan objects.
+- The hall mirror is a wall-hung accessory that comes with the console.
+- Door leaves are 0.754 m wide inside 2 cm linings, within the 0.8 m openings; the plan does not give a leaf width.
+- The overlays are accurate to about 1–2 cm.
+
 ## Open items marked "wrong against plan"
 None.
