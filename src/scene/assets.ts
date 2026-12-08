@@ -128,7 +128,7 @@ export interface Mood {
 }
 
 export const MOODS: Record<string, Mood> = {
-  golden: { label: 'Golden hour', id: 'table_mountain_2_puresky', skyRes: '4k', sunU: 0.6384, heading: 200, elevation: 26, sunColor: '#ffc78f', sunIntensity: 3.6, envIntensity: 0.7, skyExposure: 1.0, exposure: 0.78, windows: 1, windowColor: '#fff1dc', lamps: 0.35, hemi: 0.25, shafts: 0.03 },
+  golden: { label: 'Golden hour', id: 'table_mountain_2_puresky', skyRes: '4k', sunU: 0.6384, heading: 200, elevation: 26, sunColor: '#ffc78f', sunIntensity: 2.9, envIntensity: 0.7, skyExposure: 1.0, exposure: 0.78, windows: 1, windowColor: '#fff1dc', lamps: 0.35, hemi: 0.25, shafts: 0.03 },
   day: { label: 'Midday', id: 'kloofendal_48d_partly_cloudy_puresky', skyRes: '4k', sunU: 0.5950, heading: 205, elevation: 48, sunColor: '#fff4e6', sunIntensity: 3.4, envIntensity: 0.8, skyExposure: 1.0, exposure: 0.72, windows: 1.4, windowColor: '#f4f7ff', lamps: 0, hemi: 0.3, shafts: 0.016 },
   night: { label: 'Night', id: 'qwantani_night_puresky', skyRes: '2k', sunU: 0.7830, heading: 160, elevation: 38, sunColor: '#9fb6ff', sunIntensity: 0.22, envIntensity: 0.035, skyExposure: 0.05, exposure: 1.0, windows: 0.05, windowColor: '#9fb6ff', lamps: 1.6, hemi: 0.04, shafts: 0 },
 };

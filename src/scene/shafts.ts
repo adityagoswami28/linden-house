@@ -104,7 +104,7 @@ export function makeShafts(d: Derived) {
         const z = S + (Hh - S) * ((i + 0.5) / N);
         quad([point(0, z, 0), point(1, z, 0), point(1, z, 1), point(0, z, 1)], [[0, 0], [1, 0], [1, 1], [0, 1]]);
       }
-      const M = Math.max(3, Math.round(o.spec.width / 0.35));
+      const M = 4; // a fixed count: wide glazing must not stack more glow along the view
       for (let j = 0; j < M; j++) {
         const u = (j + 0.5) / M;
         const zs = Math.max(S, 0.02);

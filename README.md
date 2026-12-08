@@ -1,6 +1,6 @@
-# Flat 3, Linden Court: a plan you can walk into
+# Linden House: a plan you can walk into
 
-A single static page. It opens on an ink floor plan of a one-bedroom garden flat. As you scroll:
+A single static page. It opens on an ink floor plan of a three-bedroom, two-bath garden house (150 m², 3.0 m ceilings, floor-to-ceiling glazing to the garden). As you scroll:
 
 1. A pen draws the plan.
 2. The walls stand up.
@@ -25,6 +25,7 @@ Debug URLs:
 - `?view=top` shows the orthographic plan check.
 - `?walk=x,y,yaw[,pitch]` stands you at a plan point.
 - `?hud=0` hides the UI.
+- `?t=12` freezes the wind, water and cloud clock at 12 s (`?p=` freezes it too).
 - `window.__app.state()` reports the camera and render stats.
 
 ## Walking
@@ -39,16 +40,17 @@ You collide with walls, furniture and closed doors, and you pass through the ope
 - `src/plan/`: plan types, `derive()` (wall outlines, mitres, openings, rooms) and the plan SVG.
 - `src/scene/`: walls, floors, trim, furniture, lights, outdoor scene, ink shader and pen lines.
 - `src/scene/assets.ts`, `models.ts`, `mood.ts`, `post.ts`: Poly Haven textures, HDRI skies and models, the sky mood, and the post chain (AO, bloom, grade).
+- `src/scene/life.ts`: the moving layer: leaf-card trees and lawn tufts in the wind (their shadows move through the glazing), sheer curtains, the garden pool (ripples, caustics) and drifting cloud shadows that also dim the sun.
 - `src/ui/story.ts`: chapter cards, the room card while walking and the opening title (GSAP).
 - `src/rig.ts`: the scroll camera (long-lens aerial, tilt, descent, walk handoff) and the story-time warp.
 - `src/walk/`: first-person controller and collision.
-- `scripts/`: capture and verify.
+- `scripts/`: capture and verify; `scripts/make-plan.py` writes `data/plan.json` (geometry as numbers; the printed room sizes are filled from a first `derive()` run, then frozen).
 
 ## Stack
 three.js 0.187.0 (WebGLRenderer), GSAP 3.15.1 (interface motion), Lenis 1.3.27 (smooth scrolling), TypeScript and Vite. No backend. Textures, skies and furniture models are CC0 from Poly Haven and stored in `public/assets/ph` (listed in ASSETS.md; `node scripts/fetch-assets.mjs` re-downloads them). Everything else is generated in code. Fonts are system stacks.
 
 ## Credits
-Two existing sites do the plan-to-eye-level scroll, and I studied both for how they work. I did not copy their code or their apartments; this flat, its plan and this code are original.
+Two existing sites do the plan-to-eye-level scroll, and I studied both for how they work. I did not copy their code or their houses; this house, its plan and this code are original.
 - **Casa Larga**: https://github.com/Sam1983Aing/casa-larga
 - **The Alder House**: https://givemeprompts.com/walkthroughs/alder-house/
 - **Poly Haven** (CC0 textures, HDRIs and models): https://polyhaven.com, full list in ASSETS.md.

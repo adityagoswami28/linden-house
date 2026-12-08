@@ -11,7 +11,7 @@ import { prism } from './prism';
 
 export type MatKey =
   | 'sofa' | 'armchair' | 'oak' | 'walnut' | 'white' | 'sage' | 'stone' | 'black' | 'steel' | 'ceramic'
-  | 'linen' | 'duvet' | 'throw' | 'leaf' | 'pot' | 'shade' | 'books' | 'rug' | 'cushion' | 'mirror' | 'brass';
+  | 'linen' | 'duvet' | 'throw' | 'leaf' | 'pot' | 'shade' | 'books' | 'rug' | 'cushion' | 'mirror' | 'brass' | 'glass';
 
 export interface Part { geo: THREE.BufferGeometry; mat: MatKey; accessory?: boolean; edges?: boolean }
 
@@ -209,6 +209,57 @@ const BUILDERS: Record<string, Fn> = {
     b.box(-0.21, -0.19, 0.08, 0.26, h + 0.26, h + 0.285, 'steel', { accessory: true });
     // a few things on the worktop
     b.box(1.3, 1.5, 0.05, 0.25, h, h + 0.3, 'oak', { accessory: true });
+  },
+  island(b, w, d, h) {
+    // waterfall-ended stone island: cabinets on the kitchen side, an overhang for stools on the room side
+    const top = 0.04, over = 0.25;
+    b.box(-w / 2 + 0.04, w / 2 - 0.04, -d / 2 + over, d / 2 - 0.07, 0, 0.1, 'black');
+    b.box(-w / 2 + 0.04, w / 2 - 0.04, -d / 2 + over, d / 2 - 0.02, 0.1, h - top, 'sage');
+    const n = Math.round((w - 0.08) / 0.6), dw = (w - 0.08) / n;
+    for (let i = 0; i < n; i++) {
+      const x0 = -w / 2 + 0.04 + i * dw;
+      b.box(x0 + 0.002, x0 + dw - 0.002, d / 2 - 0.02, d / 2, 0.103, h - top - 0.003, 'sage');
+      b.box(x0 + dw / 2 - 0.08, x0 + dw / 2 + 0.08, d / 2 - 0.004, d / 2, h - top - 0.06, h - top - 0.045, 'brass', { accessory: true, edges: false });
+    }
+    b.box(-w / 2, w / 2, -d / 2, d / 2, h - top, h, 'stone');
+    for (const s of [-1, 1]) b.box(s < 0 ? -w / 2 : w / 2 - top, s < 0 ? -w / 2 + top : w / 2, -d / 2, d / 2, 0, h - top, 'stone');
+    // a bowl of fruit and a chopping board
+    b.ellipse(-0.35, 0.05, 0.16, 0.16, h, h + 0.07, 'ceramic', { accessory: true });
+    b.box(0.25, 0.7, -0.05, 0.22, h, h + 0.025, 'oak', { accessory: true });
+  },
+  desk(b, w, d, h) {
+    legs(b, w, d, 0.03, 0.035, h - 0.03, 'black');
+    b.box(-w / 2, w / 2, -d / 2, d / 2, h - 0.03, h, 'oak');
+    b.box(w / 2 - 0.45, w / 2 - 0.04, -d / 2 + 0.03, d / 2 - 0.03, h - 0.2, h - 0.03, 'white');
+    // a laptop, closed, and a lamp
+    b.box(-0.25, 0.08, -0.12, 0.12, h, h + 0.018, 'steel', { accessory: true });
+    b.cyl(-w / 2 + 0.15, d / 2 - 0.12, 0.07, h, h + 0.02, 'black', { accessory: true });
+    b.cyl(-w / 2 + 0.15, d / 2 - 0.12, 0.01, h + 0.02, h + 0.38, 'brass', { accessory: true });
+    b.frustum(-w / 2 + 0.15, d / 2 - 0.12, 0.1, 0.06, h + 0.3, h + 0.44, 'shade', { accessory: true });
+  },
+  desk_chair(b, w, d, h) {
+    // swivel chair: five-star base, gas column, upholstered seat and back
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2, r = Math.min(w, d) / 2 - 0.03;
+      const ex = Math.cos(a) * r, ey = Math.sin(a) * r;
+      b.poly([[-0.015 * Math.sin(a), 0.015 * Math.cos(a)], [ex - 0.015 * Math.sin(a), ey + 0.015 * Math.cos(a)], [ex + 0.015 * Math.sin(a), ey - 0.015 * Math.cos(a)], [0.015 * Math.sin(a), -0.015 * Math.cos(a)]], 0.04, 0.07, 'black');
+      b.cyl(ex, ey, 0.025, 0, 0.05, 'black', {}, 10);
+    }
+    b.cyl(0, 0, 0.025, 0.07, 0.42, 'steel', {}, 12);
+    b.rbox(-w / 2, w / 2, -d / 2, d / 2 - 0.06, 0.42, 0.48, 0.03, 'armchair');
+    b.rbox(-w / 2 + 0.04, w / 2 - 0.04, d / 2 - 0.06, d / 2, 0.55, h, 0.03, 'armchair');
+    b.box(-0.02, 0.02, d / 2 - 0.08, d / 2 - 0.04, 0.46, 0.6, 'black');
+  },
+  shower(b, w, d, h) {
+    // stone tray, a fixed glass screen on the open side, rain head on the back wall
+    b.box(-w / 2, w / 2, -d / 2, d / 2, 0, 0.04, 'stone');
+    b.box(-w / 2 + 0.5, w / 2 - 0.02, -d / 2 + 0.01, -d / 2 + 0.02, 0.04, h, 'glass', { edges: true });
+    b.box(w / 2 - 0.02, w / 2 - 0.01, -d / 2 + 0.02, d / 2 - 0.02, 0.04, h, 'glass', { edges: true });
+    b.box(-w / 2 + 0.5, w / 2 - 0.02, -d / 2 + 0.005, -d / 2 + 0.025, h - 0.02, h, 'black', { accessory: true });
+    b.cyl(0, d / 2 - 0.3, 0.13, h + 0.05, h + 0.07, 'steel', { accessory: true }, 28);
+    b.box(-0.012, 0.012, d / 2 - 0.3, d / 2, h + 0.07, h + 0.09, 'steel', { accessory: true });
+    b.cyl(0.25, d / 2 - 0.03, 0.03, 1.0, 1.2, 'steel', { accessory: true });
+    b.box(-w / 2 + 0.1, w / 2 - 0.1, -d / 2 + 0.25, d / 2 - 0.1, 0.04, 0.045, 'black', { accessory: true, edges: false });
   },
   fridge(b, w, d, h) {
     b.box(-w / 2, w / 2, -d / 2 + 0.03, d / 2, 0, h, 'white');

@@ -27,7 +27,36 @@ export const inkUniforms = {
   uShellMax: { value: new THREE.Vector2(-1e4, -1e4) },
   uShellTop: { value: 0 },
   uIndoorEnv: { value: 1 },
+  // the living layer: one clock for wind, water and clouds (frozen in captures), and the wind strength
+  uTime: { value: 12 },
+  uWind: { value: 1 },
 };
+
+/** Wind displacement in world space (geometry is merged in world coordinates). aWind per vertex:
+ * sway: x = sway amplitude in metres (0 at the root), y = phase, z = flutter amplitude in metres
+ * cloth: x = amplitude weight (0 at the rail, 1 at the hem), y = metres along the curtain, zw = inward normal (world xz) */
+export const WIND_GLSL = /* glsl */ `
+attribute vec4 aWind;
+uniform float uTime, uWind;
+float inkGust(float t, float ph){ return 0.55 + 0.45 * sin(t * 0.37 + ph * 0.05) * sin(t * 0.23 + 1.7 + ph * 0.03); }
+vec3 inkSway(vec3 p, vec4 w){
+  float t = uTime; vec2 wd = vec2(0.94, 0.34);
+  float g = inkGust(t, p.x * 0.3 + p.z * 0.2);
+  float s = (sin(t * 1.15 + w.y) * 0.55 + sin(t * 1.93 + w.y * 1.7) * 0.25 + 0.4) * g;
+  vec3 o = vec3(wd.x, 0.0, wd.y) * s * w.x;
+  o += vec3(sin(t * 7.3 + w.y * 13.0), sin(t * 6.1 + w.y * 7.0) * 0.6, cos(t * 6.7 + w.y * 11.0)) * w.z * (0.4 + g);
+  return p + o * uWind;
+}
+vec3 inkCloth(vec3 p, vec4 w){
+  float t = uTime;
+  float g = 0.5 + 0.5 * sin(t * 0.31) * sin(t * 0.17 + 1.0);
+  float wave = sin(t * 1.3 - w.y * 2.2) * 0.6 + sin(t * 2.1 - w.y * 3.7 + 1.3) * 0.3 + 0.35;
+  vec2 o = w.zw * w.x * w.x * (0.03 + 0.11 * g) * wave;
+  float side = sin(t * 0.9 - w.y * 1.4) * 0.03 * w.x * g;
+  return p + vec3(o.x + w.w * side, 0.0, o.y - w.z * side) * uWind;
+}
+`;
+
 
 /** The scene is drawn into an off-screen buffer for post-processing. three.js turns tone mapping and sRGB
  * output off for render targets, but the ink look mixes paper and ink as final display colours, so every
@@ -59,18 +88,31 @@ export interface InkOptions {
   penAt?: number;
   /** re-colour a photographic diffuse map: keep its luminance pattern (normalised by its mean), take hue from .color */
   tint?: { value: number };
+  /** displace vertices in the wind (needs an aWind attribute) */
+  wind?: 'sway' | 'cloth';
+  /** both faces read as paper in the drawing (foliage, curtains) and keep their own normals when lit */
+  twoSided?: boolean;
+  /** animated water normals (a horizontal surface) */
+  water?: boolean;
+  /** animated light caustics (pool floor and walls) */
+  caustics?: boolean;
 }
 
 const NOISE = /* glsl */ `
 float inkHash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float inkNoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.0-2.0*f);
   return mix(mix(inkHash(i),inkHash(i+vec2(1,0)),u.x), mix(inkHash(i+vec2(0,1)),inkHash(i+vec2(1,1)),u.x), u.y); }
+float inkCloud(vec2 q, float t){
+  vec2 o = t * vec2(0.055, 0.021);
+  float n = inkNoise(q * 0.012 + o) * 0.65 + inkNoise(q * 0.031 + o * 1.7 + 3.0) * 0.35;
+  return smoothstep(0.52, 0.78, n);
+}
 float inkLine(float x, float halfw){ float d = abs(fract(x + 0.5) - 0.5); float w = fwidth(x);
   return (1.0 - smoothstep(halfw, halfw + w, d)) * (1.0 - smoothstep(0.18, 0.45, w)); }
 `;
 
 export function inkify<T extends THREE.Material>(mat: T, opts: InkOptions = {}): T {
-  const key = `ink:${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}${opts.tint ? 1 : 0}:${mat.type}`;
+  const key = `ink:${opts.wind ?? ''}${opts.twoSided ? 1 : 0}${opts.water ? 1 : 0}${opts.caustics ? 1 : 0}${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}${opts.tint ? 1 : 0}:${mat.type}`;
   const penAt = { value: opts.penAt ?? 0 };
   const tintMean = opts.tint ?? { value: 1 };
   mat.onBeforeCompile = (sh) => {
@@ -78,7 +120,10 @@ export function inkify<T extends THREE.Material>(mat: T, opts: InkOptions = {}):
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vInkWP; varying vec3 vInkWN;
-${opts.penWall ? 'attribute vec2 aPen; attribute vec4 aAxis; varying vec2 vPen; varying vec4 vAxis;' : ''}`)
+${opts.penWall ? 'attribute vec2 aPen; attribute vec4 aAxis; varying vec2 vPen; varying vec4 vAxis;' : ''}
+${opts.wind ? WIND_GLSL : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+${opts.wind === 'sway' ? 'transformed = inkSway(transformed, aWind);' : opts.wind === 'cloth' ? 'transformed = inkCloth(transformed, aWind);' : ''}`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
 { vec4 iwp = vec4(transformed, 1.0); vec3 iwn = objectNormal;
 #ifdef USE_INSTANCING
@@ -96,10 +141,26 @@ ${opts.penWall ? 'vPen = aPen; vAxis = aAxis;' : ''}`);
       .replace('#include <common>', `#include <common>
 varying vec3 vInkWP; varying vec3 vInkWN;
 uniform float uScan, uScanW, uPen, uSky, uGlow, uPenAt, uTintMean; uniform vec3 uPaper, uInk, uCut;
-uniform vec2 uShellMin, uShellMax; uniform float uShellTop, uIndoorEnv;
+uniform vec2 uShellMin, uShellMax; uniform float uShellTop, uIndoorEnv, uTime;
 ${opts.penWall ? 'varying vec2 vPen; varying vec4 vAxis;' : ''}
 ${NOISE}
 ${DISPLAY_GLSL}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${opts.twoSided ? `
+#ifdef DOUBLE_SIDED
+  normal *= faceDirection; // keep the authored (rounded) normal on both faces
+#endif` : ''}
+${opts.water ? `{ // sum of travelling ripples, world xz; slope -> normal
+  vec2 q = vInkWP.xz; float t = uTime; vec2 g = vec2(0.0);
+  vec2 d1 = vec2(0.8, 0.6), d2 = vec2(-0.5, 0.86), d3 = vec2(0.2, -0.98), d4 = vec2(-0.9, -0.3), d5 = vec2(0.6, -0.8);
+  g += 0.050 * d1 * cos(dot(q, d1) * 2.6 + t * 1.5);
+  g += 0.036 * d2 * cos(dot(q, d2) * 4.9 + t * 2.2);
+  g += 0.026 * d3 * cos(dot(q, d3) * 8.7 + t * 2.9);
+  g += 0.018 * d4 * cos(dot(q, d4) * 15.0 + t * 3.9);
+  g += 0.012 * d5 * cos(dot(q, d5) * 23.0 + t * 4.8);
+  vec3 wn = normalize(vec3(-g.x, 1.0, -g.y));
+  normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+}` : ''}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 { // indoors the sky is seen only through the windows: scale image-based light down inside the shell
   vec2 q = vInkWP.xz;
@@ -119,7 +180,8 @@ ${DISPLAY_GLSL}`)
     // aerial haze toward the sky's horizon colour with distance from the flat (soft horizon)
     float macro = inkNoise(vInkWP.xz * 0.09) * 0.6 + inkNoise(vInkWP.xz * 0.31 + 7.0) * 0.4;
     lit *= 0.86 + 0.26 * macro;
-    float far = smoothstep(25.0, 160.0, length(vInkWP.xz - vec2(5.0, -3.5)));
+    lit *= 1.0 - 0.3 * inkCloud(vInkWP.xz, uTime); // cloud shadows drifting over the garden
+    float far = smoothstep(25.0, 160.0, length(vInkWP.xz - (uShellMin + uShellMax) * 0.5));
     lit = mix(lit, vec3(0.93, 0.86, 0.74), far * 0.85); }` : ''}
   ${opts.penWall ? `{ vec2 pp = vec2(vInkWP.x, -vInkWP.z); float along = clamp(dot(pp - vAxis.xy, vAxis.zw), 0.0, 1.0);
     if (mix(vPen.x, vPen.y, along) > uPen) discard; }` : ''}
@@ -135,10 +197,13 @@ ${DISPLAY_GLSL}`)
   float h2 = inkLine((vInkWP.x * 0.7 - vInkWP.y - vInkWP.z * 0.7) * 16.0, 0.08);
   float hatch = vert * (h1 * smoothstep(0.45, 0.0, shade) + h2 * smoothstep(0.05, -0.45, shade));
   paperLook = mix(paperLook, uInk, clamp(hatch, 0.0, 1.0) * 0.55);`}
-  vec3 inkLook = gl_FrontFacing ? paperLook : uInk;
+  ${opts.caustics ? `{ vec2 q = vInkWP.xz * 2.2; float t = uTime * 0.55;
+    float c1 = 1.0 - abs(inkNoise(q + vec2(t, t * 0.6)) - inkNoise(q * 1.3 - vec2(t * 0.7, -t * 0.4) + 5.0));
+    lit += vec3(0.55, 0.75, 0.75) * pow(c1, 9.0) * 0.5 * (1.0 - inkCloud(vInkWP.xz, uTime) * 0.6); }` : ''}
+  vec3 inkLook = ${opts.twoSided ? 'paperLook' : 'gl_FrontFacing ? paperLook : uInk'};
   vec3 col = mix(lit, inkLook, k);
   ${opts.poche ? 'if (!gl_FrontFacing) col = mix(uCut, uInk, k);' : ''}
-  ${opts.wallAO ? `if (gl_FrontFacing) { float ao = 0.72 + 0.28 * smoothstep(0.0, 0.35, vInkWP.y) * (0.85 + 0.15 * smoothstep(0.0, 0.25, ${2.6.toFixed(2)} - vInkWP.y));
+  ${opts.wallAO ? `if (gl_FrontFacing) { float ao = 0.72 + 0.28 * smoothstep(0.0, 0.35, vInkWP.y) * (0.85 + 0.15 * smoothstep(0.0, 0.25, uShellTop - 0.01 - vInkWP.y));
     col *= mix(ao, 1.0, k); }` : ''}
   ${opts.outdoor ? '' : `float edge = 1.0 - abs(k * 2.0 - 1.0); edge = edge * edge * edge * edge;
   col += vec3(0.95, 0.6, 0.35) * edge * 0.14 * uGlow;`}
@@ -193,3 +258,16 @@ gl_FragColor = vec4( diffuseColor.rgb, alpha );`);
 }
 
 export const LINE_GROUP = { plan: 0, anno: 1, edge: 2, pencil: 3 } as const;
+
+/** shadow-pass material that moves with the wind like its visible twin (and honours an alpha-tested map) */
+export function windDepthMaterial(kind: 'sway' | 'cloth', map: THREE.Texture | null, alphaTest: number) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTime: inkUniforms.uTime, uWind: inkUniforms.uWind });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${WIND_GLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = ${kind === 'sway' ? 'inkSway' : 'inkCloth'}(transformed, aWind);`);
+  };
+  m.customProgramCacheKey = () => `winddepth:${kind}`;
+  return m;
+}

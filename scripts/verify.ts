@@ -30,7 +30,9 @@ export const LIMITS = {
     wallClear: 0.1, // m between the eye and any wall when below wall-top height
   },
   walk: { reach: 0.15, timeout: 30, radiusTol: 0.001 },
-  budget: { drawCalls: 300, triangles: 1_500_000 },
+  // triangles were 1.5 M for the 70 m² flat; raised once, recorded in PROGRESS.md, when the brief grew to a
+  // 150 m² house with a planted garden (trees, lawn tufts, pool). The draw-call budget is unchanged.
+  budget: { drawCalls: 300, triangles: 2_500_000 },
 };
 
 interface Row { name: string; pass: boolean; detail: string; extra?: string[] }
@@ -333,20 +335,20 @@ if (buildOk) {
   })()`) as { trail: [number, number, number, string][]; stuck: Vec2[] };
   // wall push tests through the app's controller
   const pushes = [
-    { name: 'west glazing', x: 1.2, y: 4.6, h: 180, s: 3 },
-    { name: 'living north wall', x: 1.5, y: 6.2, h: 90, s: 3 },
-    { name: 'hall NW corner', x: 6.7, y: 2.7, h: 135, s: 3 },
-    { name: 'sofa back', x: 4.5, y: 1.8, h: 180, s: 3 },
-    { name: 'closed front door', x: 6.9, y: 0.9, h: 270, s: 3 },
-    { name: 'bath door jamb (oblique)', x: 7.1, y: 2.0, h: 20, s: 3 },
-    { name: 'bedroom east window', x: 9.3, y: 6.2, h: 0, s: 3 },
+    { name: 'west glazing', x: 1.0, y: 7.0, h: 180, s: 3 },
+    { name: 'living north wall', x: 1.0, y: 9.6, h: 90, s: 3 },
+    { name: 'hall NW corner', x: 8.0, y: 4.6, h: 135, s: 3 },
+    { name: 'sofa back', x: 4.7, y: 6.2, h: 180, s: 3 },
+    { name: 'closed front door', x: 8.3, y: 0.9, h: 270, s: 3 },
+    { name: 'bath door jamb (oblique)', x: 8.6, y: 1.9, h: 20, s: 3 },
+    { name: 'main bedroom east window', x: 13.0, y: 8.0, h: 0, s: 3 },
   ].map((t) => ({ ...t, x: t.x, y: t.y }));
   const pushRes = await o.page.evaluate(`(() => { const a = window.__app.debug; return ${JSON.stringify(pushes)}.map((t) => {
     a.walkStart(t.x, t.y, t.h); let minC = 1e9; const p0 = a.walkPose();
     for (let i = 0; i < t.s * 60; i++) { a.walkFace(t.h); a.walkStep(1 / 60, 1, 0); minC = Math.min(minC, a.walkPose().clearance.d); }
     const p1 = a.walkPose(); return { name: t.name, minC, start: [p0.x, p0.y], end: [p1.x, p1.y], id: p1.clearance.id }; }); })()`) as any[];
-  // sliding: push diagonally into the living north wall; must keep moving along it
-  const slide = await o.page.evaluate(`(() => { const a = window.__app.debug; a.walkStart(1.2, 6.3, 60); const p0 = a.walkPose(); for (let i = 0; i < 120; i++) { a.walkFace(60); a.walkStep(1/60, 1, 0); } const p1 = a.walkPose(); return { dx: p1.x - p0.x, dy: p1.y - p0.y, c: p1.clearance.d }; })()`) as any;
+  // sliding: push diagonally into the living west glazing; must keep moving along it
+  const slide = await o.page.evaluate(`(() => { const a = window.__app.debug; a.walkStart(0.8, 7.0, 150); const p0 = a.walkPose(); for (let i = 0; i < 120; i++) { a.walkFace(150); a.walkStep(1/60, 1, 0); } const p1 = a.walkPose(); return { dx: p1.x - p0.x, dy: p1.y - p0.y, c: p1.clearance.d }; })()`) as any;
   await done(o);
   for (const w of trail.stuck) fails.push(`walker could not reach waypoint (${w[0].toFixed(2)}, ${w[1].toFixed(2)})`);
   const visited = new Set<string>();
@@ -364,7 +366,7 @@ if (buildOk) {
   for (let i = 1; i < trail.trail.length; i++) for (const op of d.openings) if (op.spec.type !== 'window' && pointInPolygon([trail.trail[i][0], trail.trail[i][1]], op.footprint)) crossed.add(op.spec.id);
   for (const op of d.openings) if (op.spec.type !== 'window' && !op.spec.entrance && !crossed.has(op.spec.id)) fails.push(`never passed through ${op.spec.id}`);
   for (const pr of pushRes) if (pr.minC < R - LIMITS.walk.radiusTol) fails.push(`push into ${pr.name}: eye got to ${(pr.minC * 100).toFixed(2)} cm of ${pr.id}`);
-  if (Math.hypot(slide.dx, slide.dy) < 0.5 || slide.c < R - LIMITS.walk.radiusTol) fails.push(`no slide along the living north wall (moved ${slide.dx.toFixed(2)}, ${slide.dy.toFixed(2)})`);
+  if (Math.hypot(slide.dx, slide.dy) < 0.5 || slide.c < R - LIMITS.walk.radiusTol) fails.push(`no slide along the living west glazing (moved ${slide.dx.toFixed(2)}, ${slide.dy.toFixed(2)})`);
   const lenWalked = trail.trail.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - trail.trail[i - 1][0], p[1] - trail.trail[i - 1][1]) : 0), 0);
   add_({ name: 'Walk test', pass: fails.length === 0, detail: fails.length ? `${fails.length} problem(s): ${fails[0]}` : `${lenWalked.toFixed(1)} m from the front door through ${[...crossed].join(', ')} into ${[...visited].join(', ')} and back; closest approach ${(minClear * 100).toFixed(1)} cm; ${pushRes.length} wall pushes held ≥ ${R * 100} cm; slides along walls`, extra: fails.slice(1, 8) });
   void norm; void sub;

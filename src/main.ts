@@ -4,6 +4,7 @@ import { applyMood } from './scene/mood';
 import { makePost } from './scene/post';
 import { loadModels } from './scene/models';
 import { makeShafts } from './scene/shafts';
+import { cloudAt } from './scene/life';
 import Lenis from 'lenis';
 import gsap from 'gsap';
 import 'lenis/dist/lenis.css';
@@ -84,14 +85,18 @@ const outside: [number, number] = [front.centre[0] - intoHall[0] * 3.2, front.ce
 const living = d.roomById.get('living')!;
 const hallOpening = d.openings.find((o) => o.spec.id === 'open_hall_living')!;
 const hallW = d.wallById.get(hallOpening.wallId)!;
-void frontWall; void hallW;
+void frontWall;
+// unit normal of the hall-to-living opening, pointing out of the hall
+const hallC = d.roomById.get('hall')!.centroid;
+const sgn = (hallOpening.centre[0] - hallC[0]) * hallW.normal[0] + (hallOpening.centre[1] - hallC[1]) * hallW.normal[1] > 0 ? 1 : -1;
+const intoLiving: [number, number] = [hallW.normal[0] * sgn, hallW.normal[1] * sgn];
 const pathPts: [number, number][] = [
   outside,
   [front.centre[0] - intoHall[0] * 1.3, front.centre[1] - intoHall[1] * 1.3],
   [front.centre[0] + intoHall[0] * 0.55, front.centre[1] + intoHall[1] * 0.55],
   [front.centre[0] - 0.05 + intoHall[0] * 1.45, front.centre[1] + intoHall[1] * 1.45],
-  [hallOpening.centre[0] - 0.25, hallOpening.centre[1] + 0.05],
-  [hallOpening.centre[0] - 1.35, hallOpening.centre[1] + 0.15],
+  [hallOpening.centre[0] - intoLiving[0] * 0.25, hallOpening.centre[1] - intoLiving[1] * 0.25],
+  [hallOpening.centre[0] + intoLiving[0] * 1.25, hallOpening.centre[1] + intoLiving[1] * 1.25],
 ];
 function makeCtx(aspect: number) {
   return {
@@ -99,7 +104,7 @@ function makeCtx(aspect: number) {
     sheet: built.sheet, core: built.core,
     apartmentCentre: [(d.bounds.minX + d.bounds.maxX) / 2, (d.bounds.minY + d.bounds.maxY) / 2] as [number, number],
     path: pathPts,
-    headingKeys: [[0.6, 90], [0.8, 92], [0.95, 166], [1.0, 168]] as [number, number][],
+    headingKeys: [[0.6, 90], [0.8, 90], [0.95, 172], [1.0, 175]] as [number, number][],
     pitchKeys: [[0.6, -7], [0.8, -4], [1.0, -7]] as [number, number][],
     doorOutside: outside,
   };
@@ -137,11 +142,16 @@ function applyBeats(p: number, camH: number) {
   inkUniforms.uSky.value = b.sky;
   inkUniforms.uGlow.value = reduced ? 0 : b.glow;
   built.cutPlane.constant = b.cut;
+  // once the sweep has passed the whole sheet and the annotations are gone, the ink lines draw nothing: skip them
+  const inkGone = b.anno < 1e-3 && b.scan - inkUniforms.uScanW.value > built.sheet.maxX + 0.1;
+  for (const o of [built.lines.plan, built.lines.pencil, built.lines.edges, built.labels]) o.visible = !inkGone;
   const ang = built.frontDoor.openAngle * b.door;
   if (Math.abs(ang - lastDoor) > 1e-5) { built.frontDoor.pivot.rotation.y = ang; lastDoor = ang; renderer.shadowMap.needsUpdate = true; }
 }
 
-const INDOOR_GAIN = 2.1;
+const INDOOR_GAIN = 1.75;
+const fixedTime: number | null = params.has('t') ? Number(params.get('t')) : frozenP !== null ? 12 : null;
+const houseW = planToWorld((d.bounds.minX + d.bounds.maxX) / 2, (d.bounds.minY + d.bounds.maxY) / 2, 0);
 const moodFade = { v: 1 };
 let lastRender = 0;
 function render() {
@@ -161,6 +171,13 @@ function render() {
   // sunbeams: only in colour, a little stronger seen from inside, never above the section cut
   shafts.uniforms.uStrength.value = mood.shafts * inkUniforms.uSky.value * moodFade.v * (0.5 + 0.5 * inside);
   shafts.uniforms.uTime.value = frozenP !== null ? 12 : performance.now() / 1000;
+  // the living layer: wind, water and clouds on one clock (frozen in captures and with reduced motion)
+  const t = fixedTime ?? (reduced ? 12 : performance.now() / 1000);
+  inkUniforms.uTime.value = t;
+  const alive = inkUniforms.uSky.value > 0.01;
+  if (alive && fixedTime === null && !reduced) renderer.shadowMap.needsUpdate = true; // leaves and their shadows move
+  // a passing cloud dims the sun (same cloud field the garden shows)
+  built.sun.intensity = mood.sunIntensity * (1 - 0.55 * cloudAt(houseW[0], houseW[2], t));
   shafts.uniforms.uCut.value = built.cutPlane.constant;
   shafts.dustUniforms.uPx.value = renderer.getPixelRatio() * innerHeight / 900;
   renderer.info.reset();
@@ -359,7 +376,7 @@ function frame(ts?: number) {
       p += (target - p) * (1 - Math.exp(-lambda * dt));
       if (Math.abs(target - p) < 1e-5) p = target;
     }
-    if (shafts.uniforms.uStrength.value > 1e-3 && !reduced) needsRender = true; // the dust drifts
+    if ((shafts.uniforms.uStrength.value > 1e-3 || inkUniforms.uSky.value > 0.01) && !reduced && fixedTime === null) needsRender = true; // dust, wind and water move
     if (p !== lastP || needsRender) {
       update(p);
       updateHUD(p);
@@ -452,6 +469,8 @@ const ready = new Promise<void>((r) => (resolveReady = r));
   state,
   plan: () => plan,
   debug: {
+    /** visible drawables, by kind, for draw-call budgeting */
+    drawables: () => { const out: Record<string, number> = {}; scene.traverse((o) => { if (!(o as any).isMesh && !(o as any).isLine && !(o as any).isPoints) return; let v = true; for (let q: THREE.Object3D | null = o; q; q = q.parent) v = v && q.visible; if (!v) return; const k = `${o.type}${o.castShadow ? ':cast' : ''}${o.userData.noAO ? ':noAO' : ''}`; out[k] = (out[k] ?? 0) + 1; }); return out; },
     wallMeshes: () => built.wallMeshes.map((m) => ({ id: m.userData.wallId as string, positions: Array.from((m.geometry.getAttribute('position').array as Float32Array)) })),
     furniture: () => {
       const out: Record<string, { main: number[]; acc: number[] }> = {};

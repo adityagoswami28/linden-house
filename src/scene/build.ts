@@ -1,6 +1,7 @@
 // Builds the whole scene from the derived plan. Nothing is placed by eye: every position comes
 // from data/plan.json through derive().
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -14,6 +15,7 @@ import { DISPLAY_GLSL, inkLineMaterial, inkUniforms, INK_CSS, LINE_GROUP } from 
 import { LineSet, PenSchedule, handDraw, type P3 } from './lines';
 import { buildLabels, type Label } from './labels';
 import { buildFurniture, mergeSimple, type MatKey } from './furniture';
+import { buildBirds, buildLife, buildPool } from './life';
 import { backdropTexture, rugTexture, std, worldUV } from './materials';
 import { pbr } from './assets';
 import { ACCESSORY_MODELS, FURNITURE_MODELS, inkModelMaterial, mergeByMaterial, placeAccessory, placeModel, type Models } from './models';
@@ -120,9 +122,11 @@ function makeMaterials(clip: THREE.Plane[]) {
     books: std({ ...base, color: '#ffffff', roughness: 0.7 }),
     rug: std({ ...base, map: rugTexture(), roughness: 1, sheen: 0.7, sheenRoughness: 0.8, sheenColor: '#fff3e0' }),
     mirror: std({ ...base, color: '#dfe6e8', roughness: 0.02, metalness: 1 }),
+    glass: std({ ...base, color: '#dbeaee', roughness: 0.03, transparent: true, opacity: 0.16, envMapIntensity: 1.8 }),
   };
+  furniture.glass.depthWrite = false;
   furniture.books.vertexColors = true;
-  const oakFloor = std({ ...base, pbr: T.parquet, noTexAO: true, roughness: 0.9, clearcoat: 0.35, clearcoatRoughness: 0.28 });
+  const oakFloor = std({ ...base, pbr: T.parquet, noTexAO: true, roughness: 0.9, clearcoat: 0.3, clearcoatRoughness: 0.34 });
   const tileFloor = std({ ...base, pbr: T.terrazzo, noTexAO: true, roughness: 0.8, clearcoat: 0.5, clearcoatRoughness: 0.12 });
   const wallTile = std({ ...base, pbr: T.metro, roughness: 0.6, clearcoat: 0.8, clearcoatRoughness: 0.05 });
   const wall = std({ clip, pbr: T.plaster, recolour: true, color: '#f1ede6', roughness: 1, normalScale: 0.6, side: THREE.DoubleSide, poche: true, penWall: true, wallAO: true });
@@ -141,7 +145,7 @@ function makeMaterials(clip: THREE.Plane[]) {
   const foliage = std({ color: '#5d7a42', roughness: 0.75, outdoor: true, plain: true, sheen: 0.5, sheenColor: '#cfe3a0', sheenRoughness: 0.5 });
   const foliage2 = std({ color: '#7a8f4c', roughness: 0.75, outdoor: true, plain: true, sheen: 0.5, sheenColor: '#dfeaa8', sheenRoughness: 0.5 });
   const hedge = std({ color: '#4f6a3b', roughness: 0.85, outdoor: true, plain: true, sheen: 0.4, sheenColor: '#b9d08e', sheenRoughness: 0.6 });
-  return { furniture, oakFloor, tileFloor, wallTile, wall, ceiling, trim, frame, doorLeaf, frontDoorLeaf, glass, grass, paving, bark, foliage, foliage2, hedge };
+  return { furniture, oakFloor, tileFloor, wallTile, wall, ceiling, trim, frame, doorLeaf, frontDoorLeaf, glass, grass, paving, bark, foliage, foliage2, hedge, barkPBR: T.bark };
 }
 
 /** displace a closed shape by smooth 3D value noise along a rounded-box normal (hedges, tree crowns).
@@ -235,7 +239,7 @@ function floorAO(d: Derived) {
   for (const f of d.furniture) {
     if (f.spec.flat) continue;
     const h = f.spec.size[2];
-    const raised = ['sofa', 'armchair', 'bed', 'wardrobe', 'counter', 'fridge', 'bookcase', 'bathtub', 'toilet', 'plant', 'dresser'].includes(f.spec.type);
+    const raised = ['sofa', 'armchair', 'bed', 'wardrobe', 'counter', 'fridge', 'bookcase', 'bathtub', 'toilet', 'plant', 'dresser', 'island', 'shower'].includes(f.spec.type);
     poly(f.footprint, raised ? 'rgba(40,32,25,0.75)' : 'rgba(40,32,25,0.35)', raised ? 7 : 12, raised ? 3 : 6);
     void h;
   }
@@ -295,8 +299,16 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     mesh.name = `wall:${w.spec.id}`;
     mesh.userData.wallId = w.spec.id;
     mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.visible = false; // measured by the checks and drawn by ?view=top; the merged shell below is what renders
     scene.add(mesh);
     wallMeshes.push(mesh);
+  }
+  {
+    // one draw call for the whole shell (it is drawn in the colour, AO and shadow passes)
+    const shell = new THREE.Mesh(mergeGeometries(wallMeshes.map((m) => m.geometry), false)!, M.wall);
+    shell.name = 'walls:merged';
+    shell.castShadow = true; shell.receiveShadow = true;
+    scene.add(shell);
   }
 
   // ---- plan outline strokes (cut at 1.2 m) and pencil underlay
@@ -554,7 +566,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   // ---- furniture, merged per material
   const byMat = new Map<MatKey, THREE.BufferGeometry[]>();
   const furnitureParts: BuiltScene['furnitureParts'] = [];
-  const modelParts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
+  const modelParts: { geo: THREE.BufferGeometry; mat: THREE.Material; noShadow?: boolean }[] = [];
   for (const f of d.furniture) {
     let parts = buildFurniture(f);
     const spec = FURNITURE_MODELS[f.spec.type];
@@ -562,7 +574,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     if (spec && src) {
       // the model replaces the code-built body; code-built accessories stay
       for (const pm of placeModel(src, spec, f)) {
-        modelParts.push({ geo: pm.geo, mat: inkModelMaterial(pm.src, clip) });
+        modelParts.push({ geo: pm.geo, mat: inkModelMaterial(pm.src, clip), noShadow: spec.noShadow });
         furnitureParts.push({ id: f.spec.id, accessory: false, positions: pm.geo.getAttribute('position').array as Float32Array });
         if (!spec.proxyEdges) addObjEdges(pm.geo, 'furniture', 1, 0.004, 40);
       }
@@ -616,22 +628,36 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   scene.add(furnRoot);
   furnitureGroups.push({ id: 'all', meshes: furnRoot.children as THREE.Mesh[] });
 
-  // ---- outdoor: ground, paths, terrace, hedges, trees
+  // ---- outdoor: ground (with the pool cut out), paths, terrace, deck, pool, hedges; trees and grass in life.ts
   const outdoor = new THREE.Group();
-  const ground = new THREE.Mesh(worldUV(flat([[-300, -300], [300, -300], [300, 300], [-300, 300]], -0.03)), M.grass);
-  ground.receiveShadow = true;
-  outdoor.add(ground);
+  const bm = d.bounds;
+  const pool = { x0: bm.minX + 2.1, x1: bm.minX + 11.1, y0: bm.maxY + 2.25, y1: bm.maxY + 4.85 };
+  {
+    const shape = new THREE.Shape([new THREE.Vector2(-300, -300), new THREE.Vector2(300, -300), new THREE.Vector2(300, 300), new THREE.Vector2(-300, 300)]);
+    shape.holes.push(new THREE.Path([new THREE.Vector2(pool.x0, pool.y0), new THREE.Vector2(pool.x0, pool.y1), new THREE.Vector2(pool.x1, pool.y1), new THREE.Vector2(pool.x1, pool.y0)]));
+    const gg = new THREE.ShapeGeometry(shape);
+    // shape is in plan x/y: map every vertex through the one axis rule
+    const gp = gg.getAttribute('position');
+    for (let i = 0; i < gp.count; i++) { const w = planToWorld(gp.getX(i), gp.getY(i), -0.03); gp.setXYZ(i, w[0], w[1], w[2]); }
+    gg.computeVertexNormals();
+    const nn = gg.getAttribute('normal'); if (nn.getY(0) < 0) { gg.index && gg.setIndex(Array.from(gg.index.array).reverse()); gg.computeVertexNormals(); }
+    const ground = new THREE.Mesh(worldUV(gg), M.grass);
+    ground.receiveShadow = true;
+    outdoor.add(ground);
+  }
   const front = d.openings.find((o) => o.spec.entrance)!;
   const fw = d.wallById.get(front.wallId)!;
   const outN = front.swingNormal ? scale(front.swingNormal, -1) : fw.normal; // away from the hall
   const pathPoly: Vec2[] = [add(front.p0, scale(fw.dir, -0.25)), add(front.p1, scale(fw.dir, 0.25))];
   const pathPoly2: Vec2[] = [...pathPoly, add(pathPoly[1], scale(outN, 7)), add(pathPoly[0], scale(outN, 7))];
   const pave = (poly: Vec2[]) => worldUV(prism(poly, -0.03, -0.004));
-  const bm = d.bounds;
-  const terrace: Vec2[] = [[bm.minX - 2.8, bm.minY], [bm.minX, bm.minY], [bm.minX, bm.maxY], [bm.minX - 2.8, bm.maxY]];
-  const paving = new THREE.Mesh(mergeSimple([pave(pathPoly2), pave(terrace)]), M.paving);
+  const terrace: Vec2[] = [[bm.minX - 2.8, bm.minY], [bm.minX, bm.minY], [bm.minX, bm.maxY + 1.9], [bm.minX - 2.8, bm.maxY + 1.9]];
+  const deck: Vec2[] = [[bm.minX, bm.maxY], [bm.maxX, bm.maxY], [bm.maxX, bm.maxY + 1.9], [bm.minX, bm.maxY + 1.9]];
+  const paving = new THREE.Mesh(mergeSimple([pave(pathPoly2), pave(terrace), pave(deck)]), M.paving);
   paving.receiveShadow = true;
   outdoor.add(paving);
+  outdoor.add(buildPool(pool, M.paving));
+  const poolClear: Vec2[] = [[pool.x0 - 0.5, pool.y0 - 0.5], [pool.x1 + 0.5, pool.y0 - 0.5], [pool.x1 + 0.5, pool.y1 + 0.5], [pool.x0 - 0.5, pool.y1 + 0.5]];
   {
     const hedges: THREE.BufferGeometry[] = [];
     const hy = bm.minY - 7.5;
@@ -646,32 +672,14 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     hedges.push(hedgeBox(bm.minX - 6.35, (hy + bm.maxY + 6) / 2, 0.7, bm.maxY + 6 - hy));
     const hm = new THREE.Mesh(mergeSimple(hedges), M.hedge); hm.castShadow = true; hm.receiveShadow = true;
     outdoor.add(hm);
-    // trees: deterministic ring, keeping the approach to the door clear
-    const trunks: THREE.BufferGeometry[] = [], crowns: THREE.BufferGeometry[] = [], crowns2: THREE.BufferGeometry[] = [];
-    const cx = (bm.minX + bm.maxX) / 2, cy = (bm.minY + bm.maxY) / 2;
-    let made = 0;
-    for (let i = 0; made < 26 && i < 400; i++) {
-      const a = i * 2.39996, r = 13 + ((i * 37) % 23) * 1.3;
-      const x = cx + Math.cos(a) * r * 1.2, y = cy + Math.sin(a) * r;
-      if (y < bm.minY && Math.abs(x - front.centre[0]) < 7) continue;
-      if (x > bm.minX - 9 && x < bm.maxX + 4 && y > bm.minY - 5 && y < bm.maxY + 4) continue;
-      const hgt = 4 + ((i * 13) % 7) * 0.7;
-      const tg = new THREE.CylinderGeometry(0.1, 0.16, hgt * 0.55, 8); tg.translate(...planToWorld(x, y, hgt * 0.275));
-      trunks.push(tg.toNonIndexed());
-      for (let k = 0; k < 6; k++) {
-        const g = new THREE.IcosahedronGeometry(1, 3);
-        const s = hgt * (0.26 - k * 0.022);
-        g.scale(s * 1.1, s * 0.85, s * 1.1);
-        const a2 = k * 2.4 + i, rr = k === 0 ? 0 : 0.5 + 0.35 * (k % 2);
-        g.translate(...planToWorld(x + Math.cos(a2) * rr * s, y + Math.sin(a2) * rr * s, hgt * (0.6 + k * 0.06)));
-        (k % 2 ? crowns2 : crowns).push(worldUV(lumpy(g, s * 0.14, 1.3 / s)));
-      }
-      made++;
-    }
-    const tm = new THREE.Mesh(mergeSimple(trunks), M.bark); tm.castShadow = true;
-    const cm = new THREE.Mesh(mergeSimple(crowns), M.foliage); cm.castShadow = true;
-    const cm2 = new THREE.Mesh(mergeSimple(crowns2), M.foliage2); cm2.castShadow = true;
-    outdoor.add(tm, cm, cm2);
+    const hedgeClear: Vec2[][] = [
+      [[bm.minX - 6.9, hy - 0.5], [bm.maxX + 6.5, hy - 0.5], [bm.maxX + 6.5, hy + 0.5], [bm.minX - 6.9, hy + 0.5]],
+      [[bm.minX - 6.9, hy], [bm.minX - 5.8, hy], [bm.minX - 5.8, bm.maxY + 6.5], [bm.minX - 6.9, bm.maxY + 6.5]],
+    ];
+    const life = buildLife(d, { clip, bark: M.barkPBR, keepClear: [pathPoly2, terrace, deck, poolClear, ...hedgeClear] });
+    outdoor.add(life.outdoor);
+    outdoor.add(buildBirds([(bm.minX + bm.maxX) / 2, (bm.minY + bm.maxY) / 2]));
+    scene.add(life.indoor);
   }
   scene.add(outdoor);
 
@@ -698,7 +706,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   const sc = sun.shadow.camera;
-  sc.left = -11; sc.right = 11; sc.top = 11; sc.bottom = -11; sc.near = 10; sc.far = 80;
+  sc.left = -17; sc.right = 17; sc.top = 17; sc.bottom = -17; sc.near = 5; sc.far = 90;
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight('#d6e4f2', '#a08a6c', 0.25);
@@ -711,7 +719,8 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     const room = d.roomById.get(o.rooms[0])!;
     const inN = pointInPolygon(add(o.centre, scale(w.normal, w.thickness / 2 + 0.05)), room.net) ? w.normal : scale(w.normal, -1);
     const wdt = o.spec.width, hgt = o.spec.head - o.spec.sill;
-    const ra = new THREE.RectAreaLight('#fff1dc', o.spec.id === 'win_bath' ? 3 : 2.2, wdt, hgt);
+    // luminance falls with glazing area so a wall of glass does not light the room like a floodlight
+    const ra = new THREE.RectAreaLight('#fff1dc', (o.spec.id === 'win_bath' ? 3 : 2.2) * Math.min(1, Math.max(0.42, Math.sqrt(4.5 / (wdt * hgt)))), wdt, hgt);
     const c = add(o.centre, scale(inN, w.thickness / 2 + 0.02));
     ra.position.set(...planToWorld(c[0], c[1], (o.spec.sill + o.spec.head) / 2));
     const look = add(c, inN);
@@ -742,7 +751,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     lights.lamps.push({ light: pd, base: pd.intensity });
   }
   // ceiling panels in the two rooms with little daylight
-  for (const [id, power] of [['hall', 2.4], ['bath', 2.6]] as const) {
+  for (const [id, power] of [['hall', 2.4], ['bath', 2.6], ['ensuite', 2.6]] as const) {
     const c = d.roomById.get(id)?.centroid;
     if (!c) continue;
     const hl = new THREE.RectAreaLight('#ffe9cf', power, 0.6, 0.6);
@@ -939,7 +948,7 @@ function drawSheet(d: Derived, s: { minX: number; minY: number; maxX: number; ma
   const T = (text: string, x: number, y: number, size: number, weight = 500, align: Label['align'] = 'left', italic = false, spacing = 0.06) =>
     labels.push({ text, at: [x, y], size, weight, align, pen: [0, 0], italic, spacing });
   T(d.plan.meta.name.toUpperCase(), tb.x0 + 0.2, tb.y0 + 1.62, 0.26, 700, 'left', false, 0.1);
-  T('One-bedroom garden flat  ·  ground-floor plan', tb.x0 + 0.2, tb.y0 + 0.92, 0.15, 400, 'left', true);
+  T('Three-bedroom garden house  ·  ground-floor plan', tb.x0 + 0.2, tb.y0 + 0.92, 0.15, 400, 'left', true);
   T(`Net internal ${fmt(netTotal)} m²  ·  gross ${fmt(d.plan.overall.outside[0] * d.plan.overall.outside[1])} m²  ·  metres`, tb.x0 + 0.2, tb.y0 + 0.3, 0.12, 400);
   T('A-101', tb.x0 + 4.35, tb.y0 + 0.3, 0.17, 700, 'center');
   // scale bar, bottom left: 0-5 m

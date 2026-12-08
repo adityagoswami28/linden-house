@@ -12,7 +12,8 @@ interface Chapter { at: number; out: number; num: string; title: string; body: s
 
 function chapters(d: Derived): Chapter[] {
   const net = d.rooms.reduce((s, r) => s + r.netArea, 0);
-  const living = d.roomById.get('living')!, bed = d.roomById.get('bedroom')!;
+  const living = d.roomById.get('living')!, bed = d.roomById.get('master')!;
+  const beds = d.rooms.filter((r) => /bed|master/.test(r.spec.id)).length;
   const windows = d.openings.filter((o) => o.spec.type === 'window').length;
   const doors = d.openings.filter((o) => o.spec.type === 'door').length;
   return [
@@ -20,7 +21,7 @@ function chapters(d: Derived): Chapter[] {
     { at: 0.25, out: 0.445, num: '02', title: 'Standing up', body: `The walls rise to ${m(d.wallHeight)}. The plan is a section cut at ${m(d.cutHeight)}, so the cut faces stay black.` },
     { at: 0.455, out: 0.635, num: '03', title: 'Late afternoon', body: `Oak herringbone, limewashed plaster, terrazzo. The sun comes in low from the west, through the garden glazing.` },
     { at: 0.66, out: 0.8, num: '04', title: 'Arriving', body: `Up the garden path to the front door, at eye height: ${m(d.plan.meta.eyeHeight)}.` },
-    { at: 0.84, out: 1.01, num: '05', title: 'Living, dining, kitchen', body: `${m2(living.netArea)} with glazing to the garden. The bedroom behind is ${m2(bed.netArea)}.` },
+    { at: 0.84, out: 1.01, num: '05', title: 'Living, dining, kitchen', body: `${m2(living.netArea)} with glazing to the garden. ${beds} bedrooms and two bathrooms; the main bedroom is ${m2(bed.netArea)} with its own en-suite.` },
   ];
 }
 

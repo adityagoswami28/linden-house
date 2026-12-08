@@ -16,6 +16,8 @@ export interface ModelSpec {
   yaw?: number;
   /** draw the plan pen from the code-built stand-in instead of the model's own edges (foliage) */
   proxyEdges?: boolean;
+  /** skip the sun's shadow pass (very dense models; their shadow is a small soft blot anyway) */
+  noShadow?: boolean;
 }
 
 /** furniture types drawn with a model; every other type stays code-built (furniture.ts) */
@@ -23,7 +25,7 @@ export const FURNITURE_MODELS: Record<string, ModelSpec> = {
   armchair: { id: 'modern_arm_chair_01', res: '2k' },
   chair: { id: 'dining_chair_02', res: '2k' },
   coffee_table: { id: 'modern_coffee_table_01', res: '2k', yaw: 90 },
-  plant: { id: 'potted_plant_01', res: '2k', proxyEdges: true },
+  plant: { id: 'potted_plant_01', res: '2k', proxyEdges: true, noShadow: true },
   bedside: { id: 'side_table_01', res: '2k' },
 };
 
@@ -132,14 +134,15 @@ export function inkModelMaterial(src: THREE.Material, clip: THREE.Plane[]): THRE
 }
 
 /** merge every placed copy that shares a material into one mesh */
-export function mergeByMaterial(parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[]) {
+export function mergeByMaterial(parts: { geo: THREE.BufferGeometry; mat: THREE.Material; noShadow?: boolean }[]) {
   const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  for (const p of parts) { const l = by.get(p.mat) ?? []; l.push(p.geo); by.set(p.mat, l); }
+  const noShadow = new Set<THREE.Material>();
+  for (const p of parts) { const l = by.get(p.mat) ?? []; l.push(p.geo); by.set(p.mat, l); if (p.noShadow) noShadow.add(p.mat); }
   const meshes: THREE.Mesh[] = [];
   for (const [mat, geos] of by) {
     const g = geos.length === 1 ? geos[0] : mergeGeometries(geos.map((x) => (x.index ? x : x)), false)!;
     const mesh = new THREE.Mesh(g, mat);
-    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.castShadow = !noShadow.has(mat); mesh.receiveShadow = true;
     meshes.push(mesh);
   }
   return meshes;
