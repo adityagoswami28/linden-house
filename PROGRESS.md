@@ -140,19 +140,32 @@ and movement (breeze, light, reflections, things interacting).
   limit changed.
 - `npm run verify`: all 9 rows PASS (2026-12-08, 267 draw calls, 1.90 M triangles).
 
-## Next: readable landing plan and progressive loading (planned, not started)
+## Phase G: finished plan on landing, canopy symbols, staged loading (2026-12-08)
 Restore point before this work: tag `checkpoint/pre-landing-plan` (commit 4fa0e97).
-- Landing view: show the whole floor plan, finished, on arrival instead of drawing it in during the
-  first scroll. It should read like a real drawing: solid walls of even weight, dimension strings, room
-  names and areas, clean door, window and fixture symbols.
-- Trees must not cover or shadow the plan in the top-down view (worst at the bottom-right corner, where the
-  pool outline and the boundary break into dashes).
-- Loading: today `boot()` waits for every asset (~99 MB textures, ~34 MB models, ~24 MB golden sky) and every
-  shader before the first frame. Plan: draw the landing plan as SVG from plan.json so it appears at once,
-  then load in stages that follow the story (shell and ink, then textures and sky, then furniture and other
-  moods while idle), holding the scroll at a chapter boundary if a visitor outruns the downloads, so nothing
-  is ever shown at reduced quality. Also try KTX2 textures, meshopt geometry and an UltraHDR sky, keeping
-  only the conversions the pixel diff shows as unchanged.
-- Open questions for Aditya: after the plan is already complete, what does the scroll show before "standing
-  up"; and in plan view, should trees be hidden, drawn as outlined canopy symbols, or kept but drawn below the
-  linework?
+Asked for by Aditya: the landing view should be the whole plan, finished and readable, the scroll should start
+by tipping it up (no pen drawing), trees must not cover the plan, and the page should load faster without
+losing any visual quality. This replaces step 2 of BRIEF.md ("the pen") by the user's decision.
+- Story: the pen beat is gone (`uPen` stays past every stroke, so the drawing is complete from the first frame;
+  the per-stroke pen times remain only as build data). Every window in `T` moved earlier by one mapping,
+  s_new = (s_old − 0.235) / 0.765, so the old "tip" moment is now s = 0 and the pacing after it is unchanged.
+  Camera heading/pitch keys, chapter cards, rail marks and the dark-UI threshold use the same mapping. Card 01
+  appears at s = 0.035, after the scroll hint has faded (it overlapped the hint at s = 0).
+- Trees: in the drawing they are scalloped canopy outlines with a trunk circle, in pencil grey on their own
+  line layer, clipped to the sheet and kept off the title block, scale bar and north arrow (scraps under 2 m
+  are dropped). The real trees and the lawn no longer render as paper: leaf cards, bark and grass tufts carry a
+  reveal threshold (aWind.w) and appear only as `uSky` passes it, each tree at its own moment and its leaves
+  filling in, in the colour and shadow passes alike. The canopy lines fade out over the same range.
+- Sheet border and title block lines sit at 4 cm so the pool coping no longer cuts the top border.
+- Loading: two managers. Geometry (glTF + bin, ~8 MB) builds the scene; a glTF plugin hands the parser
+  textures at once and fills their pixels later, so models resolve without their maps. Images start only
+  after the geometry is in, decode off the main thread (surface sets as ImageBitmaps set up to match
+  TextureLoader's upload exactly), and are uploaded one per idle callback. A black stand-in environment of the
+  real PMREM size is set before the first frame, so the real sky swaps in without recompiling materials.
+  Until every image is in, the scroll track ends just before `COLOUR_FROM` (the sweep), with a progress bar.
+  Measured at 50 Mbps (production build, cache off): plan on screen 30.0 s / 165 MB before, 3.3 s / 10.3 MB
+  after; all images in at ~28 s either way; longest frame gap after first paint 250 ms (1000 ms before the
+  idle uploads and bitmap decoding). No program compiles while scrolling the plan stage (32 at first paint
+  and at the gate). Old vs new frozen walk views differ by 0.03 to 0.06 % of pixels, the same as the old build
+  against itself (moving dust specks); textured surfaces are identical.
+- Not done: KTX2 / meshopt / UltraHDR compression. No encoder (toktx, basisu, gltfpack, gltf-transform) is
+  installed; adding one is a new dependency, and every conversion would need the pixel diff above.

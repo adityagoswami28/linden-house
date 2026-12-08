@@ -17,6 +17,8 @@ function rng(seed: number) {
   let s = seed >>> 0;
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
+/** a stable 0..1 value per (index, seed) that leaves the rng streams (and so every shape) untouched */
+const jitter = (i: number, seed: number) => { const v = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 // ---------------------------------------------------------------- clouds (same noise as ink.ts inkCloud)
 const fract = (x: number) => x - Math.floor(x);
@@ -147,8 +149,9 @@ function append(a: Acc, src: THREE.BufferGeometry, wind: (x: number, y: number, 
 }
 
 // ---------------------------------------------------------------- trees
-/** a broadleaf tree: tapered trunk, a few limbs, a crown of leaf cards with rounded normals */
-function tree(wood: Acc, leaves: Acc, at: Vec2, hgt: number, seed: number) {
+/** a broadleaf tree: tapered trunk, a few limbs, a crown of leaf cards with rounded normals. `reveal` is the
+ * sky value at which its trunk appears; its leaves fill in over the next 0.42. Returns the crown in plan. */
+function tree(wood: Acc, leaves: Acc, at: Vec2, hgt: number, seed: number, reveal: number): { at: Vec2; r: number } {
   const r = rng(seed * 977 + 13);
   const [wx, , wz] = planToWorld(at[0], at[1], 0);
   const phase = r() * 6.28;
@@ -163,7 +166,7 @@ function tree(wood: Acc, leaves: Acc, at: Vec2, hgt: number, seed: number) {
     g.translate(p0.x, p0.y, p0.z);
     // UVs in metres around and along the bark
     const uv = g.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ra * 6.28, uv.getY(i) * L);
-    append(wood, g, (_x, y) => [sway(y), phase, 0, 0]);
+    append(wood, g, (_x, y) => [sway(y), phase, 0, reveal]);
   };
   const base = new THREE.Vector3(wx, -0.05, wz);
   const top = new THREE.Vector3(wx + lean[0], trunkH, wz + lean[1]);
@@ -203,8 +206,10 @@ function tree(wood: Acc, leaves: Acc, at: Vec2, hgt: number, seed: number) {
       n.setXYZ(i, d.x, d.y, d.z);
     }
     const ph = phase + k * 0.37;
-    append(leaves, g, (_x, y) => [sway(y), ph, 0.035, 0]);
+    const show = reveal + 0.42 * jitter(k, seed);
+    append(leaves, g, (_x, y) => [sway(y), ph, 0.035, show]);
   }
+  return { at: [crownC.x, -crownC.z], r: crownR };
 }
 
 // ---------------------------------------------------------------- grass
@@ -219,13 +224,14 @@ function grass(acc_: Acc, region: (p: Vec2) => boolean, count: number, seed: num
     const h = 0.14 + r() * 0.2, w = 0.22 + r() * 0.16, yaw = r() * Math.PI;
     const [x, , z] = planToWorld(pt[0], pt[1], 0);
     const ph = r() * 6.28 + pt[0] * 0.4 + pt[1] * 0.25; // neighbours move together, like a wave over the lawn
+    const show = 0.02 + 0.6 * jitter(made, seed); // the lawn grows in as the drawing comes alive
     for (let k = 0; k < 2; k++) {
       const ang = yaw + k * Math.PI / 2, cx = Math.cos(ang) * w / 2, cz = Math.sin(ang) * w / 2;
       const base = acc_.pos.length / 3;
       acc_.pos.push(x - cx, -0.03, z - cz, x + cx, -0.03, z + cz, x + cx, h, z + cz, x - cx, h, z - cz);
       for (let i = 0; i < 4; i++) acc_.nor.push(0, 1, 0);
       acc_.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-      acc_.wind.push(0, ph, 0, 0, 0, ph, 0, 0, 0.07 * h / 0.3, ph, 0.01, 0, 0.07 * h / 0.3, ph, 0.01, 0);
+      acc_.wind.push(0, ph, 0, show, 0, ph, 0, show, 0.07 * h / 0.3, ph, 0.01, show, 0.07 * h / 0.3, ph, 0.01, show);
       acc_.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
     made++;
@@ -295,19 +301,20 @@ export function buildLife(d: Derived, o: LifeOptions) {
     if (!clear(pt) || placed.some(([q]) => Math.hypot(q[0] - pt[0], q[1] - pt[1]) < 6)) continue;
     placed.push([pt, 6 + r() * 5]);
   }
-  placed.forEach(([pt, h], i) => tree(wood, leaves, pt, h, i + 1));
+  // in the drawing the trees are canopy symbols (build.ts); each real tree grows in at its own moment
+  const canopies = placed.map(([pt, h], i) => tree(wood, leaves, pt, h, i + 1, 0.04 + 0.46 * jitter(i, 91)));
   const leafTex = leafTexture();
-  const leafMat = std({ map: leafTex, color: '#ffffff', roughness: 0.7, side: THREE.DoubleSide, outdoor: true, plain: true, twoSided: true, wind: 'sway', polygonOffset: false, sheen: 0.4, sheenColor: '#d8eaa0', sheenRoughness: 0.5 });
+  const leafMat = std({ map: leafTex, color: '#ffffff', roughness: 0.7, side: THREE.DoubleSide, outdoor: true, plain: true, twoSided: true, wind: 'sway', reveal: true, polygonOffset: false, sheen: 0.4, sheenColor: '#d8eaa0', sheenRoughness: 0.5 });
   leafMat.alphaTest = 0.45;
   leafMat.shadowSide = THREE.DoubleSide;
   const leafMesh = new THREE.Mesh(toGeo(leaves), leafMat);
   leafMesh.castShadow = true; leafMesh.receiveShadow = true;
-  leafMesh.customDepthMaterial = windDepthMaterial('sway', leafTex, 0.45);
+  leafMesh.customDepthMaterial = windDepthMaterial('sway', leafTex, 0.45, true);
   leafMesh.userData.noAO = true; leafMesh.name = 'life:leaves';
-  const barkMat = std({ pbr: o.bark, roughness: 1, outdoor: true, plain: true, wind: 'sway', polygonOffset: false });
+  const barkMat = std({ pbr: o.bark, roughness: 1, outdoor: true, plain: true, wind: 'sway', reveal: true, polygonOffset: false });
   const woodMesh = new THREE.Mesh(toGeo(wood), barkMat);
   woodMesh.castShadow = true; woodMesh.receiveShadow = true;
-  woodMesh.customDepthMaterial = windDepthMaterial('sway', null, 0);
+  woodMesh.customDepthMaterial = windDepthMaterial('sway', null, 0, true);
   woodMesh.name = 'life:wood';
   outdoor.add(leafMesh, woodMesh);
 
@@ -316,7 +323,7 @@ export function buildLife(d: Derived, o: LifeOptions) {
   const treeClear = (p: Vec2) => clear(p) && !placed.some(([q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.4);
   grass(tufts, treeClear, 34000, 33, [cx, cy], 24);
   const tuftTex = grassTuftTexture();
-  const tuftMat = std({ map: tuftTex, color: '#e2edb6', roughness: 0.9, side: THREE.DoubleSide, outdoor: true, plain: true, twoSided: true, wind: 'sway', polygonOffset: false });
+  const tuftMat = std({ map: tuftTex, color: '#e2edb6', roughness: 0.9, side: THREE.DoubleSide, outdoor: true, plain: true, twoSided: true, wind: 'sway', reveal: true, polygonOffset: false });
   tuftMat.alphaTest = 0.5;
   const tuftMesh = new THREE.Mesh(toGeo(tufts), tuftMat);
   tuftMesh.receiveShadow = true; tuftMesh.userData.noAO = true; tuftMesh.name = 'life:grass';
@@ -340,7 +347,7 @@ export function buildLife(d: Derived, o: LifeOptions) {
   clothMesh.receiveShadow = true; clothMesh.renderOrder = 2; clothMesh.userData.noAO = true; clothMesh.name = 'life:curtains';
   indoor.add(clothMesh);
 
-  return { outdoor, indoor, materials: [leafMat, barkMat, tuftMat, clothMat] };
+  return { outdoor, indoor, canopies, materials: [leafMat, barkMat, tuftMat, clothMat] };
 }
 
 /** a garden pool: coping, tiled basin with caustics, rippling water. `rect` is in plan metres. */

@@ -21,6 +21,12 @@ body.hud-off #hud, body.hud-off #walkUI, body.hud-off #loader { display: none !i
 #intro h1 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(1.7rem, 3.6vw, 2.8rem); line-height: 1.05; letter-spacing: -.01em; }
 #intro .lede { margin: .7rem 0 0; font-size: .95rem; line-height: 1.45; color: var(--ink-soft); max-width: 24rem; }
 #hint { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: .7rem; letter-spacing: .25em; text-transform: uppercase; color: var(--ink-soft); transition: opacity .4s; }
+/* the colour gate (main.ts): shown when the visitor reaches the end of what has loaded */
+#gate { position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 6px); display: grid; gap: 10px; justify-items: center; font-size: .7rem; letter-spacing: .25em; text-transform: uppercase; color: var(--ink-soft); opacity: 0; visibility: hidden; transition: opacity .4s, transform .4s, visibility .4s; }
+#gate.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+#gate .track { display: block; width: 180px; height: 1px; background: color-mix(in srgb, var(--ink-soft) 25%, transparent); overflow: hidden; }
+#gate .bar { display: block; height: 100%; background: var(--ink-soft); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
+body.walking #gate { display: none; }
 #hint i { width: 1px; height: 34px; background: linear-gradient(var(--ink-soft), transparent); animation: drip 1.8s ease-in-out infinite; transform-origin: top; }
 @keyframes drip { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #hint i { animation: none; } }

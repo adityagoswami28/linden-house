@@ -17,11 +17,11 @@ function chapters(d: Derived): Chapter[] {
   const windows = d.openings.filter((o) => o.spec.type === 'window').length;
   const doors = d.openings.filter((o) => o.spec.type === 'door').length;
   return [
-    { at: 0.05, out: 0.235, num: '01', title: 'One plan file', body: `${d.walls.length} walls, ${doors} doors and ${windows} windows, drawn by the pen in the order an architect would ink them. ${m2(net)} inside.` },
-    { at: 0.25, out: 0.445, num: '02', title: 'Standing up', body: `The walls rise to ${m(d.wallHeight)}. The plan is a section cut at ${m(d.cutHeight)}, so the cut faces stay black.` },
-    { at: 0.455, out: 0.635, num: '03', title: 'Late afternoon', body: `Oak herringbone, limewashed plaster, terrazzo. The sun comes in low from the west, through the garden glazing.` },
-    { at: 0.66, out: 0.8, num: '04', title: 'Arriving', body: `Up the garden path to the front door, at eye height: ${m(d.plan.meta.eyeHeight)}.` },
-    { at: 0.84, out: 1.01, num: '05', title: 'Living, dining, kitchen', body: `${m2(living.netArea)} with glazing to the garden. ${beds} bedrooms and two bathrooms; the main bedroom is ${m2(bed.netArea)} with its own en-suite.` },
+    { at: 0.035, out: 0.1, num: '01', title: 'One plan file', body: `${d.walls.length} walls, ${doors} doors and ${windows} windows, every one drawn to scale from a single plan file. ${m2(net)} inside.` },
+    { at: 0.1, out: 0.275, num: '02', title: 'Standing up', body: `The walls rise to ${m(d.wallHeight)}. The plan is a section cut at ${m(d.cutHeight)}, so the cut faces stay black.` },
+    { at: 0.288, out: 0.523, num: '03', title: 'Late afternoon', body: `Oak herringbone, limewashed plaster, terrazzo. The sun comes in low from the west, through the garden glazing.` },
+    { at: 0.556, out: 0.739, num: '04', title: 'Arriving', body: `Up the garden path to the front door, at eye height: ${m(d.plan.meta.eyeHeight)}.` },
+    { at: 0.791, out: 1.01, num: '05', title: 'Living, dining, kitchen', body: `${m2(living.netArea)} with glazing to the garden. ${beds} bedrooms and two bathrooms; the main bedroom is ${m2(bed.netArea)} with its own en-suite.` },
   ];
 }
 

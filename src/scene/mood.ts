@@ -25,6 +25,20 @@ export function placeSun(sun: THREE.DirectionalLight, headingDeg: number, elevat
   sun.target.updateMatrixWorld();
 }
 
+/** A black stand-in for the sky light, the size of the real one (every mood lights with a 2048 × 1024 HDRI).
+ * Materials compile against the environment's presence and its PMREM size, so with this in place before the
+ * first frame, the real sky swaps in later without recompiling a single program. */
+export function placeholderEnvironment(renderer: THREE.WebGLRenderer, built: BuiltScene) {
+  const w = 2048, h = 1024;
+  const blank = new THREE.DataTexture(new Uint16Array(w * h * 4), w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  blank.mapping = THREE.EquirectangularReflectionMapping;
+  blank.needsUpdate = true;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  built.scene.environment = pmrem.fromEquirectangular(blank).texture;
+  pmrem.dispose();
+  blank.dispose();
+}
+
 /** load a mood's skies, wait for `ready` (e.g. a fade to black), then switch everything over */
 export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene, m: Mood, ready?: Promise<unknown>) {
   const [env, skyTex] = await Promise.all([hdri(m.id, '2k'), m.skyRes === '2k' ? null : hdri(m.id, m.skyRes)]);

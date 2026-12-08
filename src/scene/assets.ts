@@ -1,16 +1,35 @@
 // CC0 Poly Haven assets stored in the repo (public/assets/ph, fetched by scripts/fetch-assets.mjs).
-// Everything loads through one LoadingManager so the loader screen can show real progress and boot can
-// wait for every texture before compiling and uploading.
+// Loading comes in two stages. The drawing needs only geometry: the furniture models' meshes (~8 MB), so the
+// plan is on screen as soon as those are in. Every image (surface sets, the models' own maps, the skies,
+// ~150 MB) streams in behind it through a second manager, starting once the geometry is in so the two never
+// share the connection; nothing shows those until the drawing turns to colour, and boot holds the scroll
+// short of that point until they have all arrived (main.ts). Images decode off the main thread where the
+// browser allows, and each one is handed to `onImage` as it lands so it can be uploaded in idle time.
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 
 const BASE = `${import.meta.env.BASE_URL}assets/ph`;
 
-export const manager = new THREE.LoadingManager();
-const texLoader = new THREE.TextureLoader(manager);
-const hdrLoader = new HDRLoader(manager);
-const gltfLoader = new GLTFLoader(manager);
+/** the furniture models' glTF and binary geometry */
+export const geometryManager = new THREE.LoadingManager();
+/** every image: surface sets, the models' maps, the skies */
+export const imageManager = new THREE.LoadingManager();
+const hdrLoader = new HDRLoader(imageManager);
+// createImageBitmap where it is reliable (GLTFLoader's own test); elsewhere decoded on upload as usual
+const bitmapsOK = (() => {
+  if (typeof createImageBitmap === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const safari = /^((?!chrome|android).)*safari/i.test(ua), sv = Number(ua.match(/Version\/(\d+)/)?.[1] ?? -1);
+  const firefox = ua.includes('Firefox'), fv = Number(ua.match(/Firefox\/([0-9]+)\./)?.[1] ?? -1);
+  return !(safari && sv < 17) && !(firefox && fv < 98);
+})();
+// surface sets: decoded exactly as TextureLoader would upload them (flipped, not premultiplied, no colour
+// conversion; three uploads these sets with conversion off), because WebGL ignores those flags for bitmaps
+const surfaceBitmaps = bitmapsOK ? new THREE.ImageBitmapLoader(imageManager).setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
+const surfaceImages = new THREE.ImageLoader(imageManager);
+const gltfLoader = new GLTFLoader(geometryManager);
+gltfLoader.register((parser) => new DeferredTextures(parser));
 
 let anisotropy = 8;
 export function setAnisotropy(a: number) { anisotropy = a; }
@@ -19,15 +38,79 @@ const pending: Promise<unknown>[] = [];
 /** resolves when every asset requested so far has loaded */
 export function allLoaded() { return Promise.all(pending); }
 
-/** progress 0..1 across everything requested */
-export function onProgress(cb: (f: number) => void) {
-  manager.onProgress = (_url, loaded, total) => cb(total ? loaded / total : 1);
+let releaseImages!: () => void;
+const imagesMayLoad = new Promise<void>((r) => (releaseImages = r));
+/** let the image stage start (call once the geometry is in) */
+export function startImages() { releaseImages(); }
+
+let imageArrived: (t: THREE.Texture) => void = () => {};
+/** called with each texture whose pixels have just arrived */
+export function onImage(cb: (t: THREE.Texture) => void) { imageArrived = cb; }
+
+/** load an image after the geometry stage, then fill it into `t` */
+function fetchImage(t: THREE.Texture, url: string, bitmaps: THREE.ImageBitmapLoader | null, then?: (t: THREE.Texture) => void) {
+  pending.push(new Promise<void>((resolve, reject) => {
+    const fill = (img: TexImageSource) => { t.image = img; t.needsUpdate = true; then?.(t); imageArrived(t); resolve(); };
+    const fail = (e: unknown) => reject(new Error(`failed to load ${url}: ${String(e)}`));
+    imagesMayLoad.then(() => {
+      if (bitmaps) bitmaps.load(url, fill, undefined, fail);
+      else surfaceImages.load(url, fill, undefined, fail);
+    });
+  }));
+}
+
+/** progress 0..1 across everything a manager has been asked for */
+export function onProgress(m: THREE.LoadingManager, cb: (f: number) => void) {
+  m.onProgress = (_url, loaded, total) => cb(total ? loaded / total : 1);
+}
+
+const GL_FILTERS: Record<number, THREE.TextureFilter> = {
+  9728: THREE.NearestFilter, 9729: THREE.LinearFilter, 9984: THREE.NearestMipmapNearestFilter,
+  9985: THREE.LinearMipmapNearestFilter, 9986: THREE.NearestMipmapLinearFilter, 9987: THREE.LinearMipmapLinearFilter,
+};
+const GL_WRAPS: Record<number, THREE.Wrapping> = { 33071: THREE.ClampToEdgeWrapping, 33648: THREE.MirroredRepeatWrapping, 10497: THREE.RepeatWrapping };
+
+/** glTF plugin: hand the parser each external image as a texture at once and fill its pixels in when they
+ * arrive, so a model resolves with its geometry alone. Configured as GLTFLoader configures its own textures
+ * (same image decoder, flipY off, the file's sampler), so the finished model is the same. */
+class DeferredTextures {
+  readonly name = 'deferred_textures';
+  private cache = new Map<string, THREE.Texture>();
+  private bitmaps: THREE.ImageBitmapLoader | null;
+  constructor(private parser: GLTFParser) {
+    // GLTFLoader decodes with ImageBitmapLoader (default options) where the browser allows; follow its choice
+    this.bitmaps = (parser as any).textureLoader?.isImageBitmapLoader ? new THREE.ImageBitmapLoader(imageManager) : null;
+  }
+  loadTexture(index: number): Promise<THREE.Texture> | null {
+    const json = this.parser.json;
+    const def = json.textures[index];
+    const src = json.images?.[def.source];
+    if (!src?.uri || def.extensions) return null; // embedded images and texture extensions: the loader's own path
+    const key = `${src.uri}:${def.sampler}`;
+    let tex = this.cache.get(key);
+    if (!tex) {
+      const t = new THREE.Texture();
+      t.flipY = false;
+      t.name = def.name || src.name || src.uri;
+      const sm = json.samplers?.[def.sampler] ?? {};
+      t.magFilter = (GL_FILTERS[sm.magFilter] ?? THREE.LinearFilter) as THREE.MagnificationTextureFilter;
+      t.minFilter = GL_FILTERS[sm.minFilter] ?? THREE.LinearMipmapLinearFilter;
+      t.wrapS = GL_WRAPS[sm.wrapS] ?? THREE.RepeatWrapping;
+      t.wrapT = GL_WRAPS[sm.wrapT] ?? THREE.RepeatWrapping;
+      t.generateMipmaps = t.minFilter !== THREE.NearestFilter && t.minFilter !== THREE.LinearFilter;
+      t.anisotropy = anisotropy;
+      fetchImage(t, THREE.LoaderUtils.resolveURL(src.uri, this.parser.options.path), this.bitmaps);
+      this.cache.set(key, t);
+      tex = t;
+    }
+    return Promise.resolve(tex);
+  }
 }
 
 function load(url: string, srgb: boolean, onLoad?: (t: THREE.Texture) => void): THREE.Texture {
-  let done!: () => void, fail!: (e: unknown) => void;
-  pending.push(new Promise<void>((res, rej) => { done = res; fail = rej; }));
-  const t = texLoader.load(url, (tt) => { onLoad?.(tt); done(); }, undefined, (e) => fail(new Error(`failed to load ${url}: ${String(e)}`)));
+  const t = new THREE.Texture();
+  if (surfaceBitmaps) t.flipY = false; // already flipped when decoded
+  fetchImage(t, url, surfaceBitmaps, onLoad);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = anisotropy;
@@ -74,19 +157,19 @@ export function pbr(id: string, res: '1k' | '2k', metres: number, rotate = 0): P
 
 /** an equirectangular sky HDRI (linear float) */
 export function hdri(id: string, res: '2k' | '4k'): Promise<THREE.DataTexture> {
-  const p = new Promise<THREE.DataTexture>((resolve, reject) => {
+  const p = imagesMayLoad.then(() => new Promise<THREE.DataTexture>((resolve, reject) => {
     hdrLoader.load(`${BASE}/hdri/${id}_${res}.hdr`, (t) => {
       t.mapping = THREE.EquirectangularReflectionMapping;
       t.colorSpace = THREE.LinearSRGBColorSpace;
       t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
       resolve(t);
     }, undefined, reject);
-  });
+  }));
   pending.push(p);
   return p;
 }
 
-/** a Poly Haven glTF model (its own PBR textures come with it) */
+/** a Poly Haven glTF model: resolves with its geometry; its maps fill in later (DeferredTextures) */
 export function gltfModel(id: string, res: '1k' | '2k'): Promise<THREE.Group> {
   const p = gltfLoader.loadAsync(`${BASE}/models/${id}/${id}_${res}.gltf`).then((g) => {
     g.scene.traverse((o) => {

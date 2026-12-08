@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { allLoaded, MOODS, onProgress, setAnisotropy } from './scene/assets';
-import { applyMood } from './scene/mood';
+import { allLoaded, geometryManager, imageManager, MOODS, onImage, onProgress, setAnisotropy, startImages } from './scene/assets';
+import { applyMood, placeholderEnvironment } from './scene/mood';
 import { makePost } from './scene/post';
 import { loadModels } from './scene/models';
 import { makeShafts } from './scene/shafts';
@@ -16,7 +16,7 @@ import { planHeadingToYaw, planToWorld, worldDirToPlan, worldToPlan } from './pl
 import { topViewFrame } from './plan/svg';
 import { buildScene } from './scene/build';
 import { inkUniforms, PAPER_CSS } from './scene/ink';
-import { beats, makeRig, ss, T, type CameraPose } from './rig';
+import { beats, COLOUR_FROM, makeRig, ss, T, type CameraPose } from './rig';
 import { WalkController, WALK } from './walk/controller';
 
 // ---------------------------------------------------------------- errors first, so nothing is missed
@@ -57,12 +57,22 @@ renderer.shadowMap.autoUpdate = false;
 renderer.setClearColor(PAPER_CSS, 1);
 const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, Math.min(innerWidth, innerHeight) < 700 ? 1.5 : 1.75);
 
-// models are needed to build the scene, so the loader shows progress from here on
+// the models' geometry is needed to build the scene (their maps are not), so the loader shows its progress
 {
   const bar = document.querySelector('#loader .bar') as HTMLElement | null;
-  onProgress((f) => { if (bar) bar.style.transform = `scaleX(${f})`; });
+  onProgress(geometryManager, (f) => { if (bar) bar.style.transform = `scaleX(${f})`; });
 }
 const models = topView ? new Map() : await loadModels();
+// the geometry is in: the images may have the connection now. Each is uploaded on arrival, one per idle
+// moment, so they never pile up into one long upload when the colour stage opens.
+{
+  const queue: THREE.Texture[] = [];
+  const idle = (cb: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(cb, { timeout: 400 }); else setTimeout(cb, 40); };
+  let busy = false;
+  const pump = () => { const t = queue.shift(); if (!t) { busy = false; return; } renderer.initTexture(t); idle(pump); };
+  onImage((t) => { queue.push(t); if (!busy) { busy = true; idle(pump); } });
+  if (!topView) startImages();
+}
 const built = buildScene(d, models);
 const shafts = makeShafts(d);
 built.scene.add(shafts.group);
@@ -75,6 +85,7 @@ let moodKey = params.get('mood') && MOODS[params.get('mood')!] ? params.get('moo
 let mood = { ...MOODS[moodKey] };
 if (params.has('noshadow')) built.sun.castShadow = false;
 if (params.has('sun')) { const [h, e] = params.get('sun')!.split(',').map(Number); mood.heading = h; mood.elevation = e; } // ?sun=heading,elevation (debug)
+if (!topView) placeholderEnvironment(renderer, built);
 const moodReady = topView ? Promise.resolve() : applyMood(renderer, built, mood).then(() => shafts.rebuild(mood.heading, mood.elevation));
 
 // ---------------------------------------------------------------- the rig (pure function of p)
@@ -104,8 +115,8 @@ function makeCtx(aspect: number) {
     sheet: built.sheet, core: built.core,
     apartmentCentre: [(d.bounds.minX + d.bounds.maxX) / 2, (d.bounds.minY + d.bounds.maxY) / 2] as [number, number],
     path: pathPts,
-    headingKeys: [[0.6, 90], [0.8, 90], [0.95, 172], [1.0, 175]] as [number, number][],
-    pitchKeys: [[0.6, -7], [0.8, -4], [1.0, -7]] as [number, number][],
+    headingKeys: [[0.477, 90], [0.739, 90], [0.935, 172], [1.0, 175]] as [number, number][],
+    pitchKeys: [[0.477, -7], [0.739, -4], [1.0, -7]] as [number, number][],
     doorOutside: outside,
   };
 }
@@ -136,7 +147,6 @@ function update(p: number, pose?: CameraPose) {
 
 function applyBeats(p: number, camH: number) {
   const b = beats(p, camH, H);
-  inkUniforms.uPen.value = b.pen;
   inkUniforms.uAnno.value = b.anno;
   inkUniforms.uScan.value = b.scan;
   inkUniforms.uSky.value = b.sky;
@@ -144,7 +154,7 @@ function applyBeats(p: number, camH: number) {
   built.cutPlane.constant = b.cut;
   // once the sweep has passed the whole sheet and the annotations are gone, the ink lines draw nothing: skip them
   const inkGone = b.anno < 1e-3 && b.scan - inkUniforms.uScanW.value > built.sheet.maxX + 0.1;
-  for (const o of [built.lines.plan, built.lines.pencil, built.lines.edges, built.labels]) o.visible = !inkGone;
+  for (const o of [built.lines.plan, built.lines.pencil, built.lines.edges, built.lines.trees, built.labels]) o.visible = !inkGone;
   const ang = built.frontDoor.openAngle * b.door;
   if (Math.abs(ang - lastDoor) > 1e-5) { built.frontDoor.pivot.rotation.y = ang; lastDoor = ang; renderer.shadowMap.needsUpdate = true; }
 }
@@ -195,6 +205,7 @@ function resize() {
   camera.aspect = w / h;
   for (const m of built.lines.materials) (m as any).resolution.set(w, h);
   rig = makeRig(makeCtx(w / h));
+  measureScroll();
   needsRender = true;
 }
 
@@ -206,6 +217,8 @@ let target = p;
 let needsRender = true;
 let lastP = -1;
 const scrollMax = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
+/** the scroll length of the whole story (the page may be cut shorter by the colour gate) */
+let fullMax = 1;
 // Lenis is the one smoothing layer: it eases the page scroll, and p follows the eased scroll directly
 const lenis = frozenP === null && !topView && !walkParam ? new Lenis({ lerp: reduced ? 1 : 0.075, wheelMultiplier: 0.85, touchMultiplier: 1.3 }) : null;
 lenis?.stop();
@@ -243,7 +256,33 @@ addEventListener('keydown', (e) => {
   setMood(keysM[(keysM.indexOf(moodKey) + 1) % keysM.length]);
 });
 requestAnimationFrame(markMood);
-function readScroll() { target = Math.min(1, Math.max(0, scrollY / scrollMax())); }
+function readScroll() { target = Math.min(1, Math.max(0, scrollY / fullMax)); }
+
+// ---------------------------------------------------------------- the colour gate
+// The plan needs only geometry, so it is drawn first. Until every image (surfaces, the models' maps, the sky)
+// is in and uploaded, the page ends just before the drawing turns to colour: the visitor can read the plan
+// and tip it up, and never sees a surface without its texture. A small bar shows how far the images are.
+const trackEl = document.getElementById('track')!;
+const gateEl = document.getElementById('gate')!;
+const gateBar = gateEl.querySelector<HTMLElement>('.bar')!;
+let gated = true;
+const gateP = () => rig.scroll(COLOUR_FROM - 0.004);
+function measureScroll() {
+  trackEl.style.maxHeight = '';
+  fullMax = scrollMax();
+  if (gated) {
+    // cut the track so the page's scroll length ends at the gate
+    const extra = fullMax + innerHeight - trackEl.offsetHeight;
+    trackEl.style.maxHeight = `${Math.round(gateP() * fullMax + innerHeight - extra)}px`;
+  }
+  lenis?.resize();
+}
+function openGate() {
+  gated = false;
+  measureScroll();
+  gateEl.classList.remove('show');
+}
+onProgress(imageManager, (f) => { gateBar.style.transform = `scaleX(${f})`; });
 addEventListener('scroll', () => { if (mode === 'scroll' && frozenP === null) readScroll(); }, { passive: true });
 addEventListener('resize', () => resize());
 
@@ -357,7 +396,9 @@ function updateHUD(p: number) {
   const b = beats(s, camera.position.y, H);
   const cut = b.cut > 50 ? 'none' : `${b.cut.toFixed(2)} m`;
   readout.textContent = `lens ${camera.fov.toFixed(1)}°  ·  height ${camera.position.y.toFixed(camera.position.y < 10 ? 2 : 0)} m  ·  cut ${cut}`;
-  document.body.classList.toggle('dark-ui', s > 0.52);
+  document.body.classList.toggle('dark-ui', s > 0.373);
+  // the gate note shows once the visitor reaches the end of what is loaded
+  gateEl.classList.toggle('show', gated && mode === 'scroll' && frozenP === null && p >= gateP() - 0.012);
   walkBtn.classList.toggle('show', mode === 'scroll' && s >= T.walkButton);
   story.update(s, frozenP !== null);
 }
@@ -499,6 +540,10 @@ const ready = new Promise<void>((r) => (resolveReady = r));
     enterWalkFromCamera() { enterWalk(); applyWalkCamera(); render(); return { x: walker.x, y: walker.y, heading: walker.heading, pitch: walker.pitch }; },
     radius: WALK.radius,
     info,
+    /** compiled shader programs (stays flat when the real sky replaces the stand-in) */
+    programs: () => renderer.info.programs?.length ?? 0,
+    /** true once every image is in and the whole story is open */
+    imagesIn: () => !gated,
     /** meshes whose material samples textures but whose geometry has no UVs (renders NaN/black) */
     missingUV: () => { const out: string[] = []; scene.traverse((o) => { const m = o as THREE.Mesh; const mat = m.material as THREE.MeshStandardMaterial; if (m.isMesh && mat && (mat.map || mat.normalMap) && !m.geometry.getAttribute('uv')) out.push(m.name || mat.name || m.uuid); }); return out; },
     errors: () => errors.slice(),
@@ -506,6 +551,19 @@ const ready = new Promise<void>((r) => (resolveReady = r));
 };
 
 // ---------------------------------------------------------------- boot
+/** compile every program, then draw every object once from a few poses (uploads buffers and whatever
+ * textures have arrived, and fills the shadow map), so scrolling never stalls on first use */
+async function warmUp(poses: number[]) {
+  update(0);
+  await renderer.compileAsync(scene, camera);
+  const flags: [THREE.Object3D, boolean, boolean][] = [];
+  scene.traverse((o) => { flags.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+  renderer.shadowMap.needsUpdate = true;
+  for (const q of poses) { update(q); render(); }
+  for (const [o, v, f] of flags) { o.visible = v; o.frustumCulled = f; }
+  lastDoor = -1;
+}
+
 async function boot() {
   resize();
   if (topView) {
@@ -516,17 +574,14 @@ async function boot() {
     return;
   }
   document.body.classList.add('locked');
-  // compile every program and upload every texture before scrolling is enabled
-  await allLoaded();
-  await moodReady;
-  update(0);
-  await renderer.compileAsync(scene, camera);
-  const flags: [THREE.Object3D, boolean, boolean][] = [];
-  scene.traverse((o) => { flags.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-  renderer.shadowMap.needsUpdate = true;
-  for (const q of [0, 0.5, 0.75, 1]) { update(q); render(); }
-  for (const [o, v, f] of flags) { o.visible = v; o.frustumCulled = f; }
-  lastDoor = -1;
+  // everything requested so far: surface sets (buildScene), the models' maps (loadModels), the sky (applyMood)
+  const imagesIn = Promise.all([allLoaded(), moodReady]);
+  // captures and walk links show a finished frame at once, so they wait for everything
+  const still = frozenP !== null || !!walkParam;
+  if (still) await imagesIn;
+  // the plan: one pass uploads every buffer; the colour poses (shadows, lit surfaces) wait for the images
+  await warmUp(still ? [0, 0.5, 0.75, 1] : [0]);
+  if (still) openGate();
   if (walkParam) {
     const [x, y, yaw, pitch = 0] = walkParam.split(',').map(Number); // ?walk=x,y,yaw[,pitch] in plan metres / degrees
     update(1);
@@ -542,9 +597,16 @@ async function boot() {
       readScroll(); p = target;
     }
   }
-  story.intro(frozenP !== null || !!walkParam);
-  if (frozenP !== null || walkParam) document.getElementById('loader')!.style.display = 'none';
-  resolveReady();
+  story.intro(still);
+  if (still) document.getElementById('loader')!.style.display = 'none';
   requestAnimationFrame(frame);
+  if (!still) {
+    // the plan is up; finish the images behind it, upload them, then open the rest of the story
+    await imagesIn;
+    await warmUp([0, 0.5, 0.75, 1]);
+    needsRender = true;
+    openGate();
+  }
+  resolveReady();
 }
 boot().catch((e) => { console.error(e); });

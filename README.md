@@ -1,11 +1,12 @@
 # Linden House: a plan you can walk into
 
-A single static page. It opens on an ink floor plan of a three-bedroom, two-bath garden house (150 m², 3.0 m ceilings, floor-to-ceiling glazing to the garden). As you scroll:
+A single static page. It opens on the finished ink floor plan of a three-bedroom, two-bath garden house (150 m², 3.0 m ceilings, floor-to-ceiling glazing to the garden): walls, doors, windows, furniture, dimension strings, room names and areas, and the garden trees as canopy symbols. As you scroll:
 
-1. A pen draws the plan.
-2. The walls stand up.
-3. The camera swings from straight down to eye level while materials and light sweep across the line drawing.
-4. You arrive in the living room and can walk around.
+1. The camera tips the plan up and the walls stand up.
+2. Materials and light sweep across the line drawing; the lawn and the trees grow in where their symbols were.
+3. You arrive in the living room and can walk around.
+
+Loading is staged. The plan needs only geometry (~10 MB with the page), so it is on screen in a few seconds; the images (~155 MB of surface sets, model maps and skies) stream in behind it and are uploaded in idle time. Until they are all in, the page ends just before the drawing turns to colour, with a small progress bar there, so no surface is ever shown without its texture.
 
 The plan on screen is the 3D model itself, seen from above through a long lens. Every wall, door, window and piece of furniture is generated from `data/plan.json` (in metres), so the model is to the scale of the drawing.
 

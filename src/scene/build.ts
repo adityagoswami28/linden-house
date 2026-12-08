@@ -39,7 +39,7 @@ export interface BuiltScene {
   furnitureGroups: { id: string; meshes: THREE.Mesh[] }[];
   frontDoor: { pivot: THREE.Object3D; openAngle: number };
   sun: THREE.DirectionalLight;
-  lines: { plan: THREE.Object3D; pencil: THREE.Object3D; edges: THREE.Object3D; materials: THREE.Material[] };
+  lines: { plan: THREE.Object3D; pencil: THREE.Object3D; edges: THREE.Object3D; trees: THREE.Object3D; materials: THREE.Material[] };
   labels: THREE.Mesh;
   sky: THREE.Mesh;
   outdoor: THREE.Object3D;
@@ -264,9 +264,11 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   const lineMat = inkLineMaterial({ linewidth: 1, clip });
   const pencilMat = inkLineMaterial({ linewidth: 1, color: '#77736b' });
   const edgeMat = inkLineMaterial({ linewidth: 1, clip });
+  const treeMat = inkLineMaterial({ linewidth: 1, color: '#77736b' }); // canopies sit behind the architecture
   const planLines = new LineSet();
   const pencil = new LineSet();
   const edges = new LineSet();
+  const treeLines = new LineSet();
   const labels: Label[] = [];
 
   // ---- wall pen windows: exterior walls in plan order, then interior, proportional to length
@@ -659,6 +661,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   outdoor.add(paving);
   outdoor.add(buildPool(pool, M.paving));
   const poolClear: Vec2[] = [[pool.x0 - 0.5, pool.y0 - 0.5], [pool.x1 + 0.5, pool.y0 - 0.5], [pool.x1 + 0.5, pool.y1 + 0.5], [pool.x0 - 0.5, pool.y1 + 0.5]];
+  let canopies: { at: Vec2; r: number }[] = [];
   {
     const hedges: THREE.BufferGeometry[] = [];
     const hy = bm.minY - 7.5;
@@ -679,6 +682,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     ];
     const life = buildLife(d, { clip, bark: M.barkPBR, keepClear: [pathPoly2, terrace, deck, poolClear, ...hedgeClear] });
     outdoor.add(life.outdoor);
+    canopies = life.canopies;
     outdoor.add(buildBirds([(bm.minX + bm.maxX) / 2, (bm.minY + bm.maxY) / 2]));
     scene.add(life.indoor);
   }
@@ -689,7 +693,8 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   const core = { minX: bm.minX - 1.7, minY: bm.minY - 1.7, maxX: bm.maxX + 1.7, maxY: bm.maxY + 1.7 };
   drawDimensions(d, planLines, labels);
   drawRoomLabels(d, labels);
-  drawSheet(d, sheet, planLines, labels);
+  const sheetFurniture = drawSheet(d, sheet, planLines, labels);
+  drawCanopies(canopies, sheet, sheetFurniture, treeLines);
 
   // ---- lights
   // the shell, inset 5 cm so exterior wall faces count as outside
@@ -769,7 +774,9 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   pencilObj.renderOrder = 2;
   const edgeObj = buildTimed(edges, edgeMat);
   edgeObj.renderOrder = 4;
-  scene.add(planObj, pencilObj, edgeObj);
+  const treeObj = treeLines.build(PEN, treeMat);
+  treeObj.renderOrder = 2;
+  scene.add(planObj, pencilObj, edgeObj, treeObj);
   // dimension and sheet text is depth-tested (walls hide it like they hide its lines); room names draw on top
   const labelMesh = buildLabels(labels.filter((l) => !l.onTop));
   const roomLabelMesh = buildLabels(labels.filter((l) => l.onTop), 0.006, true);
@@ -796,7 +803,7 @@ gl_FragColor = gl_FrontFacing ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0); }`,
 
   return {
     scene, cutPlane, wallMeshes, furnitureGroups, frontDoor: frontDoor!, sun,
-    lines: { plan: planObj, pencil: pencilObj, edges: edgeObj, materials: [lineMat, pencilMat, edgeMat] },
+    lines: { plan: planObj, pencil: pencilObj, edges: edgeObj, trees: treeObj, materials: [lineMat, pencilMat, edgeMat, treeMat] },
     labels: labelMesh, sky, outdoor, ceilings, sheet, core, topMaterial, furnitureParts, lights,
   };
 }
@@ -934,17 +941,21 @@ function drawRoomLabels(d: Derived, labels: Label[]) {
   });
 }
 
-function drawSheet(d: Derived, s: { minX: number; minY: number; maxX: number; maxY: number }, lines: LineSet, labels: Label[]) {
+type Box = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** border, title block, scale bar and north arrow; returns the boxes they occupy (kept clear of tree symbols) */
+function drawSheet(d: Derived, s: Box, lines: LineSet, labels: Label[]): Box[] {
+  const SHEET_Z = 0.04; // above the pool coping (top at +0.03), which the top border crosses
   const A = LINE_GROUP.anno;
-  const rect = (x0: number, y0: number, x1: number, y1: number, w: number) => lines.add({ pts: [W3([x0, y0], 0.003), W3([x1, y0], 0.003), W3([x1, y1], 0.003), W3([x0, y1], 0.003), W3([x0, y0], 0.003)], phase: 'dims', group: A, width: w, at: 0 });
+  const rect = (x0: number, y0: number, x1: number, y1: number, w: number) => lines.add({ pts: [W3([x0, y0], SHEET_Z), W3([x1, y0], SHEET_Z), W3([x1, y1], SHEET_Z), W3([x0, y1], SHEET_Z), W3([x0, y0], SHEET_Z)], phase: 'dims', group: A, width: w, at: 0 });
   rect(s.minX, s.minY, s.maxX, s.maxY, 1.6);
   rect(s.minX + 0.12, s.minY + 0.12, s.maxX - 0.12, s.maxY - 0.12, 0.7);
   // title block, bottom right
   const tb = { x0: s.maxX - 5.6, y0: s.minY + 0.35, x1: s.maxX - 0.35, y1: s.minY + 2.35 };
   rect(tb.x0, tb.y0, tb.x1, tb.y1, 1.2);
-  const hl = (y: number) => lines.add({ pts: [W3([tb.x0, y], 0.003), W3([tb.x1, y], 0.003)], phase: 'dims', group: A, width: 0.7, at: 0 });
+  const hl = (y: number) => lines.add({ pts: [W3([tb.x0, y], SHEET_Z), W3([tb.x1, y], SHEET_Z)], phase: 'dims', group: A, width: 0.7, at: 0 });
   hl(tb.y0 + 1.25); hl(tb.y0 + 0.6);
-  lines.add({ pts: [W3([tb.x0 + 3.4, tb.y0], 0.003), W3([tb.x0 + 3.4, tb.y0 + 0.6], 0.003)], phase: 'dims', group: A, width: 0.7, at: 0 });
+  lines.add({ pts: [W3([tb.x0 + 3.4, tb.y0], SHEET_Z), W3([tb.x0 + 3.4, tb.y0 + 0.6], SHEET_Z)], phase: 'dims', group: A, width: 0.7, at: 0 });
   const netTotal = d.rooms.reduce((a, r) => a + r.spec.expect.netArea, 0);
   const T = (text: string, x: number, y: number, size: number, weight = 500, align: Label['align'] = 'left', italic = false, spacing = 0.06) =>
     labels.push({ text, at: [x, y], size, weight, align, pen: [0, 0], italic, spacing });
@@ -955,21 +966,60 @@ function drawSheet(d: Derived, s: { minX: number; minY: number; maxX: number; ma
   // scale bar, bottom left: 0-5 m
   const sb = { x: s.minX + 0.6, y: s.minY + 0.75 };
   for (let i = 0; i <= 5; i++) {
-    lines.add({ pts: [W3([sb.x + i, sb.y], 0.003), W3([sb.x + i, sb.y + 0.14], 0.003)], phase: 'dims', group: A, width: 1, at: 0 });
+    lines.add({ pts: [W3([sb.x + i, sb.y], SHEET_Z), W3([sb.x + i, sb.y + 0.14], SHEET_Z)], phase: 'dims', group: A, width: 1, at: 0 });
     T(`${i}`, sb.x + i, sb.y + 0.36, 0.13, 500, 'center');
     if (i < 5) {
-      lines.add({ pts: [W3([sb.x + i, sb.y], 0.003), W3([sb.x + i + 1, sb.y], 0.003)], phase: 'dims', group: A, width: 1, at: 0 });
-      lines.add({ pts: [W3([sb.x + i, sb.y + 0.14], 0.003), W3([sb.x + i + 1, sb.y + 0.14], 0.003)], phase: 'dims', group: A, width: 1, at: 0 });
-      if (i % 2 === 0) for (let k = 0; k < 10; k++) lines.add({ pts: [W3([sb.x + i + k * 0.1, sb.y], 0.003), W3([sb.x + i + k * 0.1 + 0.1, sb.y + 0.14], 0.003)], phase: 'dims', group: A, width: 0.8, at: 0 });
+      lines.add({ pts: [W3([sb.x + i, sb.y], SHEET_Z), W3([sb.x + i + 1, sb.y], SHEET_Z)], phase: 'dims', group: A, width: 1, at: 0 });
+      lines.add({ pts: [W3([sb.x + i, sb.y + 0.14], SHEET_Z), W3([sb.x + i + 1, sb.y + 0.14], SHEET_Z)], phase: 'dims', group: A, width: 1, at: 0 });
+      if (i % 2 === 0) for (let k = 0; k < 10; k++) lines.add({ pts: [W3([sb.x + i + k * 0.1, sb.y], SHEET_Z), W3([sb.x + i + k * 0.1 + 0.1, sb.y + 0.14], SHEET_Z)], phase: 'dims', group: A, width: 0.8, at: 0 });
     }
   }
   T('m', sb.x + 5.3, sb.y + 0.07, 0.13, 500, 'left');
   // north arrow, left of the title block
   const na: Vec2 = [tb.x0 - 1.1, s.minY + 1.35];
   const circ: P3[] = [];
-  for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; circ.push(W3([na[0] + Math.cos(a) * 0.5, na[1] + Math.sin(a) * 0.5], 0.003)); }
+  for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; circ.push(W3([na[0] + Math.cos(a) * 0.5, na[1] + Math.sin(a) * 0.5], SHEET_Z)); }
   lines.add({ pts: circ, phase: 'dims', group: A, width: 1, at: 0 });
-  lines.add({ pts: [W3([na[0], na[1] - 0.62], 0.003), W3([na[0] + 0.2, na[1] - 0.3], 0.003), W3([na[0], na[1] + 0.62], 0.003), W3([na[0] - 0.2, na[1] - 0.3], 0.003), W3([na[0], na[1] - 0.62], 0.003)], phase: 'dims', group: A, width: 1.2, at: 0 });
-  for (let k = 1; k < 8; k++) { const t = k / 8; lines.add({ pts: [W3([na[0], na[1] - 0.62 + 1.24 * t], 0.003), W3([na[0] - 0.2 * (t < 0.26 ? t / 0.26 : (1 - t) / 0.74), na[1] - 0.62 + 1.24 * t - 0.02], 0.003)], phase: 'dims', group: A, width: 0.8, at: 0 }); }
+  lines.add({ pts: [W3([na[0], na[1] - 0.62], SHEET_Z), W3([na[0] + 0.2, na[1] - 0.3], SHEET_Z), W3([na[0], na[1] + 0.62], SHEET_Z), W3([na[0] - 0.2, na[1] - 0.3], SHEET_Z), W3([na[0], na[1] - 0.62], SHEET_Z)], phase: 'dims', group: A, width: 1.2, at: 0 });
+  for (let k = 1; k < 8; k++) { const t = k / 8; lines.add({ pts: [W3([na[0], na[1] - 0.62 + 1.24 * t], SHEET_Z), W3([na[0] - 0.2 * (t < 0.26 ? t / 0.26 : (1 - t) / 0.74), na[1] - 0.62 + 1.24 * t - 0.02], SHEET_Z)], phase: 'dims', group: A, width: 0.8, at: 0 }); }
   T('N', na[0], na[1] + 0.86, 0.22, 700, 'center');
+  return [
+    { minX: tb.x0, minY: tb.y0, maxX: tb.x1, maxY: tb.y1 },
+    { minX: sb.x - 0.3, minY: sb.y - 0.15, maxX: sb.x + 5.6, maxY: sb.y + 0.55 },
+    { minX: na[0] - 0.6, minY: na[1] - 0.75, maxX: na[0] + 0.6, maxY: na[1] + 1.05 },
+  ];
+}
+
+/** Trees as a site plan draws them: a scalloped canopy outline and a small trunk circle, inside the sheet
+ * border and clear of the sheet furniture. They fade out as the real trees grow in (LINE_GROUP.canopy). */
+function drawCanopies(canopies: { at: Vec2; r: number }[], sheet: Box, keepOut: Box[], lines: LineSet) {
+  const m = 0.2; // clear of the inner border line
+  const pad = 0.12;
+  const inside = (p: Vec2) => p[0] > sheet.minX + m && p[0] < sheet.maxX - m && p[1] > sheet.minY + m && p[1] < sheet.maxY - m
+    && !keepOut.some((b) => p[0] > b.minX - pad && p[0] < b.maxX + pad && p[1] > b.minY - pad && p[1] < b.maxY + pad);
+  const ring = (c: Vec2, r: number, n: number, lobes = 0): Vec2[] => {
+    const pts: Vec2[] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = lobes ? r * (0.93 + 0.07 * Math.abs(Math.sin((lobes * a) / 2))) : r; // rounded lobes, notches between
+      pts.push([c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr]);
+    }
+    return pts;
+  };
+  const add = (pts: P3[], width: number) => lines.add({ pts, phase: 'dims', group: LINE_GROUP.canopy, width, at: 0 });
+  for (const c of canopies) {
+    // the outline, kept to the runs that lie on the sheet; a scrap shorter than 2 m reads as a stray mark
+    const lobes = Math.max(7, Math.round((2 * Math.PI * c.r) / 1.3));
+    let run: Vec2[] = [];
+    const flush = () => {
+      let L = 0; for (let i = 1; i < run.length; i++) L += dist(run[i - 1], run[i]);
+      if (L >= 2) add(run.map((p) => W3(p, 0.004)), 1.1);
+      run = [];
+    };
+    for (const p of ring(c.at, c.r, 360, lobes)) { if (inside(p)) run.push(p); else flush(); }
+    flush();
+    // the trunk, only where it is wholly on the sheet
+    const trunk = ring(c.at, 0.14, 24);
+    if (trunk.every(inside)) add(trunk.map((p) => W3(p, 0.004)), 1);
+  }
 }

@@ -12,19 +12,21 @@ const PITCH_TIP = 64;
 const INTRO_FRACTION = 0.34;
 const TILT_LATE = [0.5, 1.0] as const;
 
+// The drawing is complete on the first frame; the story starts with the camera tipping the finished plan up.
 export const T = {
-  pen: [0.02, 0.25] as const,
-  cut: [0.24, 0.42] as const,
-  tilt: [0.235, 0.6] as const, // tip starts as the pen finishes, so the whole drawing is read top-down
-  fov: [0.24, 0.62] as const,
-  anno: [0.33, 0.45] as const,
-  scan: [0.4, 0.62] as const,
-  sky: [0.44, 0.6] as const,
-  handoff: [0.55, 0.71] as const,
-  door: [0.69, 0.78] as const,
-  walk: [0.6, 1.0] as const,
-  walkButton: 0.97,
+  cut: [0.005, 0.24] as const,
+  tilt: [0, 0.5] as const, // the tip starts on the first scroll step
+  fov: [0.005, 0.5] as const,
+  anno: [0.124, 0.281] as const,
+  scan: [0.216, 0.503] as const,
+  sky: [0.268, 0.477] as const,
+  handoff: [0.412, 0.621] as const,
+  door: [0.595, 0.712] as const,
+  walk: [0.477, 1.0] as const,
+  walkButton: 0.961,
 };
+/** story time from which the scene shows colour, and so needs every texture and the sky loaded */
+export const COLOUR_FROM = T.scan[0];
 
 export interface RigContext {
   aspect: number;
@@ -139,10 +141,10 @@ export function makeRig(ctx: RigContext) {
     const fovT = ss(T.fov[0], T.fov[1], p);
     // tip early, while far away (cheap: a turn), then make the last tilt only once close in, so the
     // long approach is mostly a descent rather than a long low glide toward the door
-    const tip = lerp(89.5, PITCH_TIP, ss(T.tilt[0], T.tilt[0] + 0.12, p));
+    const tip = lerp(89.5, PITCH_TIP, ss(T.tilt[0], T.tilt[0] + 0.157, p));
     const pitch = lerp(tip, 27, ss(TILT_LATE[0], TILT_LATE[1], fovT));
     const fov = Math.exp(lerp(Math.log(2), Math.log(46), fovT));
-    const a = ss(0.2, 0.46, p), b = ss(0.42, 0.64, p);
+    const a = ss(0, 0.294, p), b = ss(0.242, 0.529, p);
     const frame = lerp(lerp(frame0, frameMid, a), frameEnd, b);
     const target = lerp3(lerp3(sheetC, aptC, a), doorT, b);
     const dist = frame / 2 / Math.tan((fov * DEG) / 2);
@@ -181,7 +183,7 @@ export function makeRig(ctx: RigContext) {
   // s through one monotone warp so that no scroll step asks the camera for more visible change than
   // the continuity budget: a move measured against the camera's height (a 1 m step is nothing at
   // 300 m and a lot at 3 m), a turn, or a lens change, whichever is largest. Where the camera is
-  // still (the pen drawing) the authored pace is kept. Everything (camera and beats) runs on s, so
+  // still the authored pace is kept. Everything (camera and beats) runs on s, so
   // door, cut and sweep stay in step with the camera.
   const N = 4000, STEPS = 200, TARGET = 0.8;
   const need: number[] = [];
@@ -231,7 +233,6 @@ export function makeRig(ctx: RigContext) {
 }
 
 export interface Beats {
-  pen: number;
   cut: number;
   anno: number;
   scan: number;
@@ -242,14 +243,12 @@ export interface Beats {
 
 /** scalar timeline values for a progress p (cut needs the camera height) */
 export function beats(p: number, camHeight: number, wallHeight: number): Beats {
-  const pen = clamp01((p - T.pen[0]) / (T.pen[1] - T.pen[0]));
   let cut = lerp(1.2, wallHeight - 0.002, ss(T.cut[0], T.cut[1], p));
   if (camHeight < wallHeight - 0.5) cut = 100; // below the ceiling: nothing is cut any more
   const sweep = ss(T.scan[0], T.scan[1], p);
   // the front moves slowly across the building and quickly through empty ground
   const scan = keyedLinear([[0, -40], [0.22, -2], [0.82, 12.5], [1, 50]], sweep);
   return {
-    pen: p >= T.pen[1] ? 10 : pen,
     cut,
     anno: 1 - ss(T.anno[0], T.anno[1], p),
     scan: p >= T.scan[1] ? 1000 : scan,

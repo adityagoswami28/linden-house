@@ -13,7 +13,9 @@ export const INK_CSS = '#1c1b18';
 export const inkUniforms = {
   uScan: { value: -100 }, // x position of the sweep front (world x = plan x)
   uScanW: { value: 1.4 }, // half width of the soft front
-  uPen: { value: 0 }, // pen progress, 0..1 (pen times are in the same units)
+  // pen progress against the strokes' pen times (0..1). The drawing is shown complete from the first frame,
+  // so this stays past the last stroke; the per-stroke times remain only as build data.
+  uPen: { value: 10 },
   uPaper: { value: PAPER },
   uInk: { value: INK },
   uCut: { value: new THREE.Vector3(0.16, 0.15, 0.14) }, // section-cut colour once materials are on
@@ -33,7 +35,9 @@ export const inkUniforms = {
 };
 
 /** Wind displacement in world space (geometry is merged in world coordinates). aWind per vertex:
- * sway: x = sway amplitude in metres (0 at the root), y = phase, z = flutter amplitude in metres
+ * sway: x = sway amplitude in metres (0 at the root), y = phase, z = flutter amplitude in metres,
+ *   w = reveal threshold: with `reveal`, the vertex's card shows once uSky passes it (trees and grass grow
+ *   in as the drawing comes alive and are absent from the plan)
  * cloth: x = amplitude weight (0 at the rail, 1 at the hem), y = metres along the curtain, zw = inward normal (world xz) */
 export const WIND_GLSL = /* glsl */ `
 attribute vec4 aWind;
@@ -90,6 +94,8 @@ export interface InkOptions {
   tint?: { value: number };
   /** displace vertices in the wind (needs an aWind attribute) */
   wind?: 'sway' | 'cloth';
+  /** with wind 'sway': hidden until uSky passes aWind.w (see WIND_GLSL) */
+  reveal?: boolean;
   /** both faces read as paper in the drawing (foliage, curtains) and keep their own normals when lit */
   twoSided?: boolean;
   /** animated water normals (a horizontal surface) */
@@ -112,7 +118,7 @@ float inkLine(float x, float halfw){ float d = abs(fract(x + 0.5) - 0.5); float 
 `;
 
 export function inkify<T extends THREE.Material>(mat: T, opts: InkOptions = {}): T {
-  const key = `ink:${opts.wind ?? ''}${opts.twoSided ? 1 : 0}${opts.water ? 1 : 0}${opts.caustics ? 1 : 0}${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}${opts.tint ? 1 : 0}:${mat.type}`;
+  const key = `ink:${opts.wind ?? ''}${opts.reveal ? 'r' : ''}${opts.twoSided ? 1 : 0}${opts.water ? 1 : 0}${opts.caustics ? 1 : 0}${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}${opts.tint ? 1 : 0}:${mat.type}`;
   const penAt = { value: opts.penAt ?? 0 };
   const tintMean = opts.tint ?? { value: 1 };
   mat.onBeforeCompile = (sh) => {
@@ -121,8 +127,10 @@ export function inkify<T extends THREE.Material>(mat: T, opts: InkOptions = {}):
       .replace('#include <common>', `#include <common>
 varying vec3 vInkWP; varying vec3 vInkWN;
 ${opts.penWall ? 'attribute vec2 aPen; attribute vec4 aAxis; varying vec2 vPen; varying vec4 vAxis;' : ''}
-${opts.wind ? WIND_GLSL : ''}`)
+${opts.wind ? WIND_GLSL : ''}
+${opts.reveal ? 'varying float vReveal;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+${opts.reveal ? 'vReveal = aWind.w;' : ''}
 ${opts.wind === 'sway' ? 'transformed = inkSway(transformed, aWind);' : opts.wind === 'cloth' ? 'transformed = inkCloth(transformed, aWind);' : ''}`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
 { vec4 iwp = vec4(transformed, 1.0); vec3 iwn = objectNormal;
@@ -143,6 +151,7 @@ varying vec3 vInkWP; varying vec3 vInkWN;
 uniform float uScan, uScanW, uPen, uSky, uGlow, uPenAt, uTintMean; uniform vec3 uPaper, uInk, uCut;
 uniform vec2 uShellMin, uShellMax; uniform float uShellTop, uIndoorEnv, uTime;
 ${opts.penWall ? 'varying vec2 vPen; varying vec4 vAxis;' : ''}
+${opts.reveal ? 'varying float vReveal;' : ''}
 ${NOISE}
 ${DISPLAY_GLSL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -186,6 +195,7 @@ ${opts.water ? `{ // sum of travelling ripples, world xz; slope -> normal
   ${opts.penWall ? `{ vec2 pp = vec2(vInkWP.x, -vInkWP.z); float along = clamp(dot(pp - vAxis.xy, vAxis.zw), 0.0, 1.0);
     if (mix(vPen.x, vPen.y, along) > uPen) discard; }` : ''}
   ${opts.penAt !== undefined ? 'if (uPenAt > uPen) discard;' : ''}
+  ${opts.reveal ? 'if (vReveal >= uSky) discard;' : ''}
   vec3 N = normalize(vInkWN) * (gl_FrontFacing ? 1.0 : -1.0);
   float k = ${opts.outdoor ? '1.0 - uSky' : 'smoothstep(uScan - uScanW, uScan + uScanW, vInkWP.x)'};
   float grain = (inkNoise(vInkWP.xz * 31.0 + vInkWP.y * 17.0) - 0.5) * 0.03;
@@ -242,13 +252,14 @@ vMeta = instanceMeta;`)
       .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = inkSRGB(gl_FragColor.rgb);')
       .replace('uniform float linewidth;', `uniform float linewidth;
 ${DISPLAY_GLSL}
-uniform float uPen, uScan, uScanW, uAnno, uEdges;
+uniform float uPen, uScan, uScanW, uAnno, uEdges, uSky;
 varying float vPenT; varying float vWX; varying vec2 vMeta;`)
       .replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', `
 if (vPenT > uPen) discard;
 float kk = smoothstep(uScan - uScanW, uScan + uScanW, vWX);
 float g = vMeta.y;
-float fade = g < 0.5 ? kk : (g < 1.5 ? uAnno : (g < 2.5 ? kk * uEdges : uAnno * 0.8));
+// plan lines fade with the sweep, annotations with uAnno, tree canopies as the real trees grow in
+float fade = g < 0.5 ? kk : (g < 1.5 ? uAnno : (g < 2.5 ? kk * uEdges : (g < 3.5 ? uAnno * 0.8 : 1.0 - smoothstep(0.02, 0.6, uSky))));
 alpha *= fade;
 if (alpha < 0.004) discard;
 gl_FragColor = vec4( diffuseColor.rgb, alpha );`);
@@ -257,17 +268,21 @@ gl_FragColor = vec4( diffuseColor.rgb, alpha );`);
   return m;
 }
 
-export const LINE_GROUP = { plan: 0, anno: 1, edge: 2, pencil: 3 } as const;
+export const LINE_GROUP = { plan: 0, anno: 1, edge: 2, pencil: 3, canopy: 4 } as const;
 
 /** shadow-pass material that moves with the wind like its visible twin (and honours an alpha-tested map) */
-export function windDepthMaterial(kind: 'sway' | 'cloth', map: THREE.Texture | null, alphaTest: number) {
+export function windDepthMaterial(kind: 'sway' | 'cloth', map: THREE.Texture | null, alphaTest: number, reveal = false) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: inkUniforms.uTime, uWind: inkUniforms.uWind });
+    Object.assign(sh.uniforms, { uTime: inkUniforms.uTime, uWind: inkUniforms.uWind, uSky: inkUniforms.uSky });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\n${WIND_GLSL}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = ${kind === 'sway' ? 'inkSway' : 'inkCloth'}(transformed, aWind);`);
+      .replace('#include <common>', `#include <common>\n${WIND_GLSL}\nvarying float vReveal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvReveal = aWind.w;\ntransformed = ${kind === 'sway' ? 'inkSway' : 'inkCloth'}(transformed, aWind);`);
+    // a tree that has not grown in yet casts no shadow either
+    if (reveal) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uSky; varying float vReveal;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vReveal >= uSky) discard;');
   };
-  m.customProgramCacheKey = () => `winddepth:${kind}`;
+  m.customProgramCacheKey = () => `winddepth:${kind}${reveal ? ':r' : ''}`;
   return m;
 }
