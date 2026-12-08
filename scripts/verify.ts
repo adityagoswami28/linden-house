@@ -10,7 +10,7 @@ import { derive, wallPieces, type Derived } from '../src/plan/derive';
 import { checkFurniture, checkOpenings, checkPlanData } from '../src/plan/validate';
 import { wallsSvg, topViewFrame } from '../src/plan/svg';
 import { planToWorld, worldToPlan } from '../src/plan/axes';
-import { area, dist, distToPolygonBoundary, distToSegment, pointInPolygon, add, scale, sub, norm } from '../src/plan/geom';
+import { area, dist, distToPolygonBoundary, distToSegment, pointInPolygon, add, scale } from '../src/plan/geom';
 import { buildBlockers, clearance as clearanceOf, segmentsOf } from '../src/walk/collision';
 import { blankness, frames, launch, open, serve } from './lib';
 import { capture, PROGRESS, VIEWPORTS, roomViews } from './capture';
@@ -342,7 +342,7 @@ if (buildOk) {
     { name: 'closed front door', x: 8.3, y: 0.9, h: 270, s: 3 },
     { name: 'bath door jamb (oblique)', x: 8.6, y: 1.9, h: 20, s: 3 },
     { name: 'main bedroom east window', x: 13.0, y: 8.0, h: 0, s: 3 },
-  ].map((t) => ({ ...t, x: t.x, y: t.y }));
+  ];
   const pushRes = await o.page.evaluate(`(() => { const a = window.__app.debug; return ${JSON.stringify(pushes)}.map((t) => {
     a.walkStart(t.x, t.y, t.h); let minC = 1e9; const p0 = a.walkPose();
     for (let i = 0; i < t.s * 60; i++) { a.walkFace(t.h); a.walkStep(1 / 60, 1, 0); minC = Math.min(minC, a.walkPose().clearance.d); }
@@ -369,7 +369,6 @@ if (buildOk) {
   if (Math.hypot(slide.dx, slide.dy) < 0.5 || slide.c < R - LIMITS.walk.radiusTol) fails.push(`no slide along the living west glazing (moved ${slide.dx.toFixed(2)}, ${slide.dy.toFixed(2)})`);
   const lenWalked = trail.trail.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - trail.trail[i - 1][0], p[1] - trail.trail[i - 1][1]) : 0), 0);
   add_({ name: 'Walk test', pass: fails.length === 0, detail: fails.length ? `${fails.length} problem(s): ${fails[0]}` : `${lenWalked.toFixed(1)} m from the front door through ${[...crossed].join(', ')} into ${[...visited].join(', ')} and back; closest approach ${(minClear * 100).toFixed(1)} cm; ${pushRes.length} wall pushes held ≥ ${R * 100} cm; slides along walls`, extra: fails.slice(1, 8) });
-  void norm; void sub;
 }
 
 // ---------------------------------------------------------------- 9: health

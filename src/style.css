@@ -24,8 +24,8 @@ body.hud-off #hud, body.hud-off #walkUI, body.hud-off #loader { display: none !i
 /* the colour gate (main.ts): shown when the visitor reaches the end of what has loaded */
 #gate { position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 6px); display: grid; gap: 10px; justify-items: center; font-size: .7rem; letter-spacing: .25em; text-transform: uppercase; color: var(--ink-soft); opacity: 0; visibility: hidden; transition: opacity .4s, transform .4s, visibility .4s; }
 #gate.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
-#gate .track { display: block; width: 180px; height: 1px; background: color-mix(in srgb, var(--ink-soft) 25%, transparent); overflow: hidden; }
-#gate .bar { display: block; height: 100%; background: var(--ink-soft); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
+#gate .track, #loader .track { display: block; width: 180px; height: 1px; background: color-mix(in srgb, var(--ink-soft) 25%, transparent); overflow: hidden; }
+#gate .bar, #loader .bar { display: block; height: 100%; background: var(--ink-soft); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
 body.walking #gate { display: none; }
 #hint i { width: 1px; height: 34px; background: linear-gradient(var(--ink-soft), transparent); animation: drip 1.8s ease-in-out infinite; transform-origin: top; }
 @keyframes drip { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
@@ -66,15 +66,7 @@ body.touch #crosshair { display: none; }
 
 #loader { position: fixed; inset: 0; display: grid; place-items: center; background: var(--paper); transition: opacity .6s; font-size: .72rem; letter-spacing: .25em; text-transform: uppercase; color: var(--ink-soft); }
 #loader .load-inner { display: grid; gap: 14px; justify-items: center; }
-#loader .track { display: block; width: 180px; height: 1px; background: color-mix(in srgb, var(--ink-soft) 25%, transparent); overflow: hidden; }
-#loader .bar { display: block; height: 100%; background: var(--ink-soft); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
 #loader.done { opacity: 0; pointer-events: none; }
-
-@media (max-width: 700px) {
-  #intro .lede { font-size: .85rem; max-width: 19rem; }
-  #rail { display: none; }
-  #walkHelp { display: none; }
-}
 
 /* wide screens: the drawing owns the right part of the screen (src/rig.ts INTRO_FRACTION), so the rail
    and the scroll hint live in the left column under the intro */
@@ -106,11 +98,6 @@ body.walking #chapters { display: none; }
 #room .f { margin: .55rem 0 0; font: 500 .8rem/1.3 var(--sans); letter-spacing: .08em; font-variant-numeric: tabular-nums; opacity: .9; }
 #room .f span { margin: 0 .6em; opacity: .5; }
 
-@media (max-width: 700px) {
-  #chapters { bottom: 140px; }
-  .ch h2 { font-size: 2rem; }
-  .ch .body { font-size: .85rem; }
-}
 body.walking #intro, body.walking #rail, body.walking #hint, body.walking #readout { display: none; }
 
 /* ---- light moods */
@@ -122,4 +109,11 @@ body.hud-off #moods { display: none; }
 #moods button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #moods .pill { position: absolute; left: 0; top: 4px; bottom: 4px; width: 0; border-radius: 999px; background: rgba(255,255,255,.92); }
 body.touch #moods { top: auto; bottom: 168px; right: 16px; }
-@media (max-width: 700px) { #moods button { padding: 9px 10px; font-size: .66rem; } }
+@media (max-width: 700px) {
+  #intro .lede { font-size: .85rem; max-width: 19rem; }
+  #rail, #walkHelp { display: none; }
+  #chapters { bottom: 140px; }
+  .ch h2 { font-size: 2rem; }
+  .ch .body { font-size: .85rem; }
+  #moods button { padding: 9px 10px; font-size: .66rem; }
+}

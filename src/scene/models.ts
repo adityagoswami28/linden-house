@@ -5,16 +5,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { DerivedFurniture } from '../plan/derive';
+import { add, rotate } from '../plan/geom';
 import { planToWorld } from '../plan/axes';
 import { gltfModel } from './assets';
 import { inkify } from './ink';
+import { mesh } from './prism';
 
 export interface ModelSpec {
   id: string;
   res: '1k' | '2k';
   /** degrees about up, applied in model space so the front faces +z (glTF) and the width runs along x */
   yaw?: number;
-  /** draw the plan pen from the code-built stand-in instead of the model's own edges (foliage) */
+  /** take the ink edges from the code-built stand-in instead of the model's own (foliage) */
   proxyEdges?: boolean;
   /** skip the sun's shadow pass (very dense models; their shadow is a small soft blot anyway) */
   noShadow?: boolean;
@@ -29,6 +31,8 @@ export const FURNITURE_MODELS: Record<string, ModelSpec> = {
   bedside: { id: 'side_table_01', res: '2k' },
 };
 
+/** what an accessory may place itself by: the ceiling height and the free space behind the piece */
+type Ctx = { ceiling: number; gap: number };
 /** Accessories: small models set on or above a piece of furniture, in its local frame (x across the width,
  * y toward the back, z up from the floor). They keep their own proportions (uniform scale) and are not
  * part of the furniture's plan box. */
@@ -36,12 +40,10 @@ export interface AccessorySpec {
   type: string;
   id: string;
   res: '1k' | '2k';
-  /** local position of the model's bottom centre; gap = free space between the piece's back and the wall */
-  at: (w: number, d: number, h: number, ctx: { ceiling: number; gap: number }) => [number, number, number];
+  /** local position of the model's bottom centre */
+  at: (w: number, d: number, h: number, ctx: Ctx) => [number, number, number];
   /** degrees about up in the furniture frame; 0 = the model's front faces the furniture's front */
   yaw?: number;
-  /** degrees about the furniture's x axis (lean back) */
-  tilt?: number;
   scale?: number;
   /** only on pieces this test accepts (width, depth, height) */
   when?: (w: number, d: number, h: number) => boolean;
@@ -65,59 +67,40 @@ export interface PlacedPart { geo: THREE.BufferGeometry; src: THREE.Material }
 export type Models = Map<string, THREE.Group>;
 
 export async function loadModels(): Promise<Models> {
-  const want = new Map<string, '1k' | '2k'>();
-  for (const s of Object.values(FURNITURE_MODELS)) want.set(s.id, s.res);
-  for (const s of ACCESSORY_MODELS) want.set(s.id, s.res);
-  const ids = [...want.keys()];
-  const groups = await Promise.all(ids.map((id) => gltfModel(id, want.get(id)!)));
-  return new Map(ids.map((id, i) => [id, groups[i]]));
+  const want = new Map([...Object.values(FURNITURE_MODELS), ...ACCESSORY_MODELS].map((s) => [s.id, s.res]));
+  return new Map(await Promise.all([...want].map(async ([id, res]) => [id, await gltfModel(id, res)] as const)));
 }
 
-function worldParts(src: THREE.Group, pre: THREE.Matrix4) {
+const M4 = () => new THREE.Matrix4(), DEG = Math.PI / 180;
+/** The model's meshes in world space: turned by `yaw` in model space, moved so the bottom centre of its
+ * bounding box is the origin, then taken through `steps` (which may read that box's size) in order. */
+function place(src: THREE.Group, yaw: number, steps: (size: THREE.Vector3) => THREE.Matrix4[]): PlacedPart[] {
   src.updateMatrixWorld(true);
-  const out: PlacedPart[] = [];
-  const box = new THREE.Box3();
+  const out: PlacedPart[] = [], box = new THREE.Box3(), pre = M4().makeRotationY(yaw * DEG);
   src.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    const g = m.geometry.clone();
-    g.applyMatrix4(m.matrixWorld).applyMatrix4(pre);
-    g.computeBoundingBox();
-    box.union(g.boundingBox!);
-    out.push({ geo: g, src: m.material as THREE.Material });
+    const geo = m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(pre);
+    geo.computeBoundingBox();
+    box.union(geo.boundingBox!);
+    out.push({ geo, src: m.material as THREE.Material });
   });
-  return { out, box };
+  const c = box.getCenter(new THREE.Vector3());
+  const fit = steps(box.getSize(new THREE.Vector3())).reduce((m, s) => m.premultiply(s), M4().makeTranslation(-c.x, -box.min.y, -c.z));
+  for (const p of out) p.geo.applyMatrix4(fit);
+  return out;
+}
+
+/** the model's meshes, fitted to the furniture's plan box (plan CCW = world rotation about +y) */
+export function placeModel(src: THREE.Group, spec: ModelSpec, f: DerivedFurniture): PlacedPart[] {
+  const [w, d, h] = f.spec.size;
+  return place(src, spec.yaw ?? 0, (size) => [M4().makeScale(w / size.x, h / size.y, d / size.z), M4().makeRotationY(f.angle), M4().makeTranslation(...planToWorld(...f.spec.at, 0))]);
 }
 
 /** an accessory in world space */
-export function placeAccessory(src: THREE.Group, a: AccessorySpec, f: DerivedFurniture, ctx: { ceiling: number; gap: number }): PlacedPart[] {
-  const { out, box } = worldParts(src, new THREE.Matrix4());
-  const c = box.getCenter(new THREE.Vector3());
-  const [w, d, h] = f.spec.size;
-  const [lx, ly, z] = a.at(w, d, h, ctx);
-  const p = [f.spec.at[0] + Math.cos(f.angle) * lx - Math.sin(f.angle) * ly, f.spec.at[1] + Math.sin(f.angle) * lx + Math.cos(f.angle) * ly];
-  const s = a.scale ?? 1;
-  const m = new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z)
-    .premultiply(new THREE.Matrix4().makeScale(s, s, s))
-    .premultiply(new THREE.Matrix4().makeRotationX((-(a.tilt ?? 0) * Math.PI) / 180))
-    .premultiply(new THREE.Matrix4().makeRotationY(((a.yaw ?? 0) * Math.PI) / 180 + f.angle))
-    .premultiply(new THREE.Matrix4().makeTranslation(...planToWorld(p[0], p[1], z)));
-  for (const q of out) { q.geo.applyMatrix4(m); q.geo.computeBoundingBox(); q.geo.computeBoundingSphere(); }
-  return out;
-}
-
-
-/** the model's meshes in world space, fitted to the furniture's plan box */
-export function placeModel(src: THREE.Group, spec: ModelSpec, f: DerivedFurniture): PlacedPart[] {
-  const { out, box } = worldParts(src, new THREE.Matrix4().makeRotationY(((spec.yaw ?? 0) * Math.PI) / 180));
-  const [w, d, h] = f.spec.size;
-  const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-  const fit = new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z)
-    .premultiply(new THREE.Matrix4().makeScale(w / size.x, h / size.y, d / size.z))
-    .premultiply(new THREE.Matrix4().makeRotationY(f.angle)) // plan CCW = world rotation about +y
-    .premultiply(new THREE.Matrix4().makeTranslation(...planToWorld(f.spec.at[0], f.spec.at[1], 0)));
-  for (const p of out) { p.geo.applyMatrix4(fit); p.geo.computeBoundingBox(); p.geo.computeBoundingSphere(); }
-  return out;
+export function placeAccessory(src: THREE.Group, a: AccessorySpec, f: DerivedFurniture, ctx: Ctx): PlacedPart[] {
+  const [lx, ly, z] = a.at(...f.spec.size, ctx), s = a.scale ?? 1;
+  return place(src, 0, () => [M4().makeScale(s, s, s), M4().makeRotationY((a.yaw ?? 0) * DEG + f.angle), M4().makeTranslation(...planToWorld(...add(f.spec.at, rotate([lx, ly], f.angle)), z))]);
 }
 
 const wrapped = new Map<THREE.Material, THREE.Material>();
@@ -129,23 +112,18 @@ export function inkModelMaterial(src: THREE.Material, clip: THREE.Plane[]): THRE
     c.clippingPlanes = clip;
     if (/glass/i.test(src.name)) { c.transparent = true; c.opacity = 0.12; c.depthWrite = false; c.roughness = 0.03; c.metalness = 0; }
     c.polygonOffset = true; c.polygonOffsetFactor = 1; c.polygonOffsetUnits = 1;
-    m = inkify(c, {});
-    wrapped.set(src, m);
+    wrapped.set(src, (m = inkify(c)));
   }
   return m;
 }
 
 /** merge every placed copy that shares a material into one mesh */
 export function mergeByMaterial(parts: { geo: THREE.BufferGeometry; mat: THREE.Material; noShadow?: boolean }[]) {
-  const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  const noShadow = new Set<THREE.Material>();
-  for (const p of parts) { const l = by.get(p.mat) ?? []; l.push(p.geo); by.set(p.mat, l); if (p.noShadow) noShadow.add(p.mat); }
-  const meshes: THREE.Mesh[] = [];
-  for (const [mat, geos] of by) {
-    const g = geos.length === 1 ? geos[0] : mergeGeometries(geos.map((x) => (x.index ? x : x)), false)!;
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.castShadow = !noShadow.has(mat); mesh.receiveShadow = true;
-    meshes.push(mesh);
+  const by = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; cast: boolean }>();
+  for (const p of parts) {
+    const e = by.get(p.mat) ?? { geos: [], cast: true };
+    e.geos.push(p.geo); e.cast &&= !p.noShadow;
+    by.set(p.mat, e);
   }
-  return meshes;
+  return [...by].map(([mat, e]) => mesh(e.geos.length === 1 ? e.geos[0] : mergeGeometries(e.geos, false)!, mat, e.cast));
 }

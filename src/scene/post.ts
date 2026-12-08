@@ -23,12 +23,7 @@ class SceneAOPass extends GTAOPass {
 }
 
 const FinishShader = {
-  uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null },
-    uAmount: { value: 0 },
-    uTime: { value: 0 },
-    uRes: { value: new THREE.Vector2(1, 1) },
-  },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uAmount: { value: 0 }, uTime: inkUniforms.uTime, uRes: { value: new THREE.Vector2(1, 1) } },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float uAmount; uniform float uTime; uniform vec2 uRes;
@@ -61,24 +56,15 @@ const FinishShader = {
 };
 
 export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, cutPlane: THREE.Plane) {
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-  const composer = new EffectComposer(renderer, rt);
-  const renderPass = new RenderPass(scene, camera);
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
   const ao = new SceneAOPass(scene, camera, 1, 1);
   ao.normalMaterial.clippingPlanes = [cutPlane];
   ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 16 });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-  const off = new URLSearchParams(location.search).get('post') ?? '';
-  if (off.includes('aoonly')) ao.output = GTAOPass.OUTPUT.Denoise;
-  if (off.includes('normals')) ao.output = GTAOPass.OUTPUT.Normal;
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.6, 0.94);
   const finish = new ShaderPass(FinishShader);
-  composer.addPass(renderPass);
-  if (!off.includes('noao')) composer.addPass(ao);
-  if (!off.includes('nobloom')) composer.addPass(bloom);
-  composer.addPass(finish);
+  for (const pass of [new RenderPass(scene, camera), ao, bloom, finish]) composer.addPass(pass);
 
-  let t = 0;
   return {
     setSize(w: number, h: number, pr: number) {
       composer.setPixelRatio(pr);
@@ -86,15 +72,13 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
       finish.uniforms.uRes.value.set(w, h);
     },
     /** returns false when the post layer is off and the caller should render directly */
-    render(dt: number) {
+    render() {
       const a = inkUniforms.uSky.value;
       if (a < 0.002) return false;
-      t += dt;
       ao.blendIntensity = a;
       bloom.strength = 0.3 * a;
       finish.uniforms.uAmount.value = a;
-      finish.uniforms.uTime.value = t;
-      composer.render(dt);
+      composer.render();
       return true;
     },
   };

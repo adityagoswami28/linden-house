@@ -4,7 +4,7 @@ export type V3 = [number, number, number];
 
 export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 export const ss = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const DEG = Math.PI / 180;
 const PITCH_TIP = 64;
@@ -28,9 +28,14 @@ export const T = {
 /** story time from which the scene shows colour, and so needs every texture and the sky loaded */
 export const COLOUR_FROM = T.scan[0];
 
+/** the walk-in camera: heading keys (degrees, plan, CCW from east) and pitch keys (degrees) against story time */
+const HEADING_KEYS: [number, number][] = [[0.477, 90], [0.739, 90], [0.935, 172], [1.0, 175]];
+const PITCH_KEYS: [number, number][] = [[0.477, -7], [0.739, -4], [1.0, -7]];
+/** the walk camera's vertical lens for a screen shape */
+export const walkFov = (aspect: number) => (aspect < 1 ? 74 : 60);
+
 export interface RigContext {
   aspect: number;
-  wallHeight: number;
   eye: number;
   /** sheet bounds in plan metres */
   sheet: { minX: number; minY: number; maxX: number; maxY: number };
@@ -39,9 +44,6 @@ export interface RigContext {
   apartmentCentre: [number, number];
   /** walk-in path: points at eye height */
   path: [number, number][];
-  /** heading keys (degrees, plan, CCW from east) against p, and pitch keys (degrees) */
-  headingKeys: [number, number][];
-  pitchKeys: [number, number][];
   doorOutside: [number, number];
 }
 
@@ -55,7 +57,7 @@ export interface CameraPose {
 
 // ---------------------------------------------------------------- path helpers
 /** centripetal Catmull-Rom through points, sampled densely and re-parameterised by arc length */
-export function buildPath(pts: [number, number][], samplesPerSeg = 64) {
+function buildPath(pts: [number, number][], samplesPerSeg = 64) {
   const P = [pts[0], ...pts, pts[pts.length - 1]].map(([x, y]) => [x, y] as [number, number]);
   // extrapolate ends so the curve starts/ends along the first/last segment
   P[0] = [2 * pts[0][0] - pts[1][0], 2 * pts[0][1] - pts[1][1]];
@@ -94,7 +96,7 @@ export function buildPath(pts: [number, number][], samplesPerSeg = 64) {
 }
 
 /** piecewise smoothstep interpolation between keys [p, value] */
-export function keyed(keys: [number, number][], p: number) {
+function keyed(keys: [number, number][], p: number) {
   if (p <= keys[0][0]) return keys[0][1];
   for (let i = 1; i < keys.length; i++) {
     if (p <= keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], ss(keys[i - 1][0], keys[i][0], p));
@@ -103,7 +105,7 @@ export function keyed(keys: [number, number][], p: number) {
 }
 
 /** piecewise-linear interpolation between keys [p, value] */
-export function keyedLinear(keys: [number, number][], p: number) {
+function keyedLinear(keys: [number, number][], p: number) {
   if (p <= keys[0][0]) return keys[0][1];
   for (let i = 1; i < keys.length; i++) {
     if (p <= keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], (p - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]));
@@ -123,19 +125,17 @@ export function makeRig(ctx: RigContext) {
   const path = buildPath(ctx.path);
   const portrait = ctx.aspect < 1;
   const sheetW = ctx.sheet.maxX - ctx.sheet.minX, sheetH = ctx.sheet.maxY - ctx.sheet.minY;
-  const coreW = ctx.core.maxX - ctx.core.minX, coreH = ctx.core.maxY - ctx.core.minY;
+  const coreW = ctx.core.maxX - ctx.core.minX;
   // the whole sheet fits on every screen shape at the start; on wide screens it sits in the right part
   // of the screen so the intro text on the left never lies over the drawing
   const introFrac = ctx.aspect > 1.2 ? INTRO_FRACTION : 0;
   const frame0 = Math.max(sheetH, sheetW / (ctx.aspect * (1 - introFrac))) * 1.04;
   const sheetC: V3 = [(ctx.sheet.minX + ctx.sheet.maxX) / 2 - (introFrac / 2) * frame0 * ctx.aspect, (ctx.sheet.minY + ctx.sheet.maxY) / 2, 0];
-  void coreH;
   const aptC: V3 = [ctx.apartmentCentre[0], ctx.apartmentCentre[1], 0.6];
   const doorT: V3 = [ctx.doorOutside[0], ctx.doorOutside[1], 1.3];
   // mid-way the whole building (plus its dimension lines on wide screens) still fits across
   const frameMid = portrait ? (coreW * 0.92) / ctx.aspect : 10.5;
   const frameEnd = portrait ? 6.5 : 5.2;
-  const walkFov = portrait ? 74 : 60;
 
   function aerial(p: number) {
     const fovT = ss(T.fov[0], T.fov[1], p);
@@ -151,15 +151,13 @@ export function makeRig(ctx: RigContext) {
     const pr = pitch * DEG;
     const pos: V3 = [target[0], target[1] - dist * Math.cos(pr), target[2] + dist * Math.sin(pr)];
     const dir = normalize([target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]]);
-    return { pos, dir, fov, dist };
+    return { pos, dir, fov };
   }
 
   function walk(p: number) {
     const s = ss(T.walk[0], T.walk[1], p);
     const [x, y] = path.at(s);
-    const heading = keyed(ctx.headingKeys, p);
-    const pitch = keyed(ctx.pitchKeys, p);
-    return { pos: [x, y, ctx.eye] as V3, dir: dirFrom(heading, pitch), fov: walkFov };
+    return { pos: [x, y, ctx.eye] as V3, dir: dirFrom(keyed(HEADING_KEYS, p), keyed(PITCH_KEYS, p)), fov: walkFov(ctx.aspect) };
   }
 
   function rawCamera(p: number): CameraPose {
@@ -229,20 +227,11 @@ export function makeRig(ctx: RigContext) {
   }
   const camera = (p: number) => rawCamera(story(p));
 
-  return { camera, rawCamera, story, scroll, pace, aerial, walk, path, frame0 };
-}
-
-export interface Beats {
-  cut: number;
-  anno: number;
-  scan: number;
-  sky: number;
-  door: number;
-  glow: number;
+  return { camera, rawCamera, story, scroll };
 }
 
 /** scalar timeline values for a progress p (cut needs the camera height) */
-export function beats(p: number, camHeight: number, wallHeight: number): Beats {
+export function beats(p: number, camHeight: number, wallHeight: number) {
   let cut = lerp(1.2, wallHeight - 0.002, ss(T.cut[0], T.cut[1], p));
   if (camHeight < wallHeight - 0.5) cut = 100; // below the ceiling: nothing is cut any more
   const sweep = ss(T.scan[0], T.scan[1], p);

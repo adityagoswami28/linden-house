@@ -1,4 +1,4 @@
-// Collects line strokes with pen timing and builds one LineSegments2 per style.
+// Collects ink strokes and builds one fat-line object (LineSegments2) per material.
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -7,45 +7,8 @@ import { noise1 } from '../plan/geom';
 
 export type P3 = [number, number, number];
 
-export interface Stroke {
-  pts: P3[];
-  /** pen phase name; strokes in a phase are drawn one after another in insertion order */
-  phase: string;
-  group: number;
-  width: number;
-  /** if set, all segments appear at this pen time (no progressive draw) */
-  at?: number;
-  /** hand-drawn wobble amplitude in metres (applied in the horizontal plane) */
-  wobble?: number;
-  seed?: number;
-  taper?: boolean;
-  /** pen-lift time after this stroke (metres-equivalent) */
-  lift?: number;
-  /** explicit pen times for the first and last point (drawn linearly between) */
-  times?: [number, number];
-}
-
-export class PenSchedule {
-  private phases = new Map<string, [number, number]>();
-  constructor(windows: Record<string, [number, number]>) {
-    for (const [k, v] of Object.entries(windows)) this.phases.set(k, v);
-  }
-  window(phase: string): [number, number] {
-    const w = this.phases.get(phase);
-    if (!w) throw new Error(`unknown pen phase ${phase}`);
-    return w;
-  }
-}
-
-function strokeLength(pts: P3[]) {
-  let L = 0;
-  for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
-  return L;
-}
-
 /** subdivide and wobble a polyline in the XZ plane (world), keeping endpoints near their places */
-export function handDraw(pts: P3[], amp: number, seed: number): P3[] {
-  if (amp <= 0) return pts;
+function handDraw(pts: P3[], amp: number, seed: number): P3[] {
   const out: P3[] = [];
   let s = 0;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -60,55 +23,37 @@ export function handDraw(pts: P3[], amp: number, seed: number): P3[] {
     }
     s += L;
   }
-  const last = pts[pts.length - 1];
-  out.push([last[0] - 0, last[1], last[2]]);
+  out.push(pts[pts.length - 1]);
   return out;
 }
 
 export class LineSet {
-  strokes: Stroke[] = [];
-  add(s: Stroke) { if (s.pts.length >= 2) this.strokes.push(s); }
+  private pos: number[] = [];
+  private meta: number[] = [];
 
-  /** build geometry; pen times assigned per phase in order, proportional to length */
-  build(schedule: PenSchedule, material: LineMaterial): LineSegments2 {
-    const byPhase = new Map<string, Stroke[]>();
-    for (const s of this.strokes) { const l = byPhase.get(s.phase) ?? []; l.push(s); byPhase.set(s.phase, l); }
-    const pos: number[] = [], pen: number[] = [], meta: number[] = [];
-    for (const [phase, strokes] of byPhase) {
-      const [t0, t1] = schedule.window(phase);
-      const drawn = strokes.map((s) => (s.wobble ? handDraw(s.pts, s.wobble, s.seed ?? 0) : s.pts));
-      const liftOf = (s: Stroke) => s.lift ?? 0.06; // pen-lift time, in metres-equivalent
-      const total = drawn.reduce((acc, p, i) => acc + (strokes[i].at === undefined ? strokeLength(p) + liftOf(strokes[i]) : 0), 0) || 1;
-      let cursor = 0;
-      drawn.forEach((p, si) => {
-        const s = strokes[si];
-        const L = strokeLength(p) || 1;
-        let acc = 0;
-        for (let i = 0; i < p.length - 1; i++) {
-          const a = p[i], b = p[i + 1];
-          const segL = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-          let ta: number, tb: number;
-          if (s.at !== undefined) { ta = tb = s.at; }
-          else {
-            ta = t0 + ((cursor + acc) / total) * (t1 - t0);
-            tb = t0 + ((cursor + acc + segL) / total) * (t1 - t0);
-          }
-          const u0 = acc / L, u1 = (acc + segL) / L;
-          const wv = (u: number) => s.taper ? s.width * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, Math.max(0, u)))) * (0.85 + 0.3 * (noise1(u * 9, (s.seed ?? 0) + 3) * 0.5 + 0.5)) : s.width;
-          pos.push(a[0], a[1], a[2], b[0], b[1], b[2]);
-          pen.push(ta, tb);
-          meta.push((wv(u0) + wv(u1)) / 2, s.group);
-          acc += segL;
-        }
-        if (s.at === undefined) cursor += L + liftOf(s);
-      });
+  /** a polyline in world space. `group` picks what fades it (LINE_GROUP), `width` is in pixels; `wobble` is a
+   * hand-drawn amplitude in metres and `taper` thins the stroke toward its ends */
+  add(pts: P3[], group: number, width: number, o: { wobble?: number; seed?: number; taper?: boolean } = {}) {
+    const p = o.wobble ? handDraw(pts, o.wobble, o.seed ?? 0) : pts, n = p.length - 1;
+    for (let i = 0; i < n; i++) {
+      this.pos.push(...p[i], ...p[i + 1]);
+      this.meta.push(o.taper ? width * (0.7 + 0.3 * Math.sin((Math.PI * (i + 0.5)) / n)) : width, group);
     }
+  }
+
+  /** the crease edges of a geometry (already in world space) */
+  addEdges(geo: THREE.BufferGeometry, group: number, width = 1, angle = 25) {
+    const p = new THREE.EdgesGeometry(geo, angle).getAttribute('position');
+    for (let i = 0; i < p.count; i += 2) this.add([[p.getX(i), p.getY(i), p.getZ(i)], [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]], group, width);
+  }
+
+  build(material: LineMaterial, renderOrder = 0): LineSegments2 {
     const g = new LineSegmentsGeometry();
-    g.setPositions(pos);
-    g.setAttribute('instancePen', new THREE.InstancedBufferAttribute(new Float32Array(pen), 2));
-    g.setAttribute('instanceMeta', new THREE.InstancedBufferAttribute(new Float32Array(meta), 2));
+    g.setPositions(this.pos);
+    g.setAttribute('instanceMeta', new THREE.InstancedBufferAttribute(new Float32Array(this.meta), 2));
     const line = new LineSegments2(g, material);
     line.frustumCulled = false;
+    line.renderOrder = renderOrder;
     return line;
   }
 }

@@ -1,88 +1,63 @@
 // Small 2D geometry kit, plan coordinates (metres). Pure functions, no three.js.
 import type { Vec2 } from './types';
 
-export const EPS = 1e-9;
-
 export const add = (a: Vec2, b: Vec2): Vec2 => [a[0] + b[0], a[1] + b[1]];
 export const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
 export const scale = (a: Vec2, s: number): Vec2 => [a[0] * s, a[1] * s];
+/** a + b·s */
+export const along = (a: Vec2, b: Vec2, s: number): Vec2 => [a[0] + b[0] * s, a[1] + b[1] * s];
 export const dot = (a: Vec2, b: Vec2) => a[0] * b[0] + a[1] * b[1];
 export const cross = (a: Vec2, b: Vec2) => a[0] * b[1] - a[1] * b[0];
-export const len = (a: Vec2) => Math.hypot(a[0], a[1]);
-export const norm = (a: Vec2): Vec2 => {
-  const l = len(a);
-  return l < EPS ? [0, 0] : [a[0] / l, a[1] / l];
-};
+export const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const norm = (a: Vec2): Vec2 => { const l = Math.hypot(a[0], a[1]); return l < 1e-9 ? [0, 0] : [a[0] / l, a[1] / l]; };
 /** left-hand normal (rotate +90 degrees, CCW) */
 export const leftOf = (d: Vec2): Vec2 => [-d[1], d[0]];
-export const dist = (a: Vec2, b: Vec2) => len(sub(a, b));
-export const lerp2 = (a: Vec2, b: Vec2, t: number): Vec2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 export const rotate = (v: Vec2, ang: number): Vec2 => {
   const c = Math.cos(ang), s = Math.sin(ang);
   return [v[0] * c - v[1] * s, v[0] * s + v[1] * c];
 };
+/** every edge [p, q] of a closed polygon */
+export const edgesOf = (poly: Vec2[]) => poly.map((p, i) => [p, poly[(i + 1) % poly.length]] as [Vec2, Vec2]);
+/** an axis-aligned rectangle, CCW */
+export const rect = (x0: number, y0: number, x1: number, y1: number): Vec2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
 /** signed area, positive when counter-clockwise */
-export function signedArea(poly: Vec2[]): number {
-  let s = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i], q = poly[(i + 1) % poly.length];
-    s += p[0] * q[1] - q[0] * p[1];
-  }
-  return s / 2;
-}
-
+export const signedArea = (poly: Vec2[]) => edgesOf(poly).reduce((s, [p, q]) => s + cross(p, q), 0) / 2;
 export const area = (poly: Vec2[]) => Math.abs(signedArea(poly));
+/** the polygon wound counter-clockwise */
+export const ccw = (poly: Vec2[]) => (signedArea(poly) < 0 ? poly.slice().reverse() : poly);
 
 export function bbox(points: Vec2[]) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const [x, y] of points) {
-    if (x < minX) minX = x;
-    if (y < minY) minY = y;
-    if (x > maxX) maxX = x;
-    if (y > maxY) maxY = y;
-  }
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const minX = Math.min(...xs), minY = Math.min(...ys), maxX = Math.max(...xs), maxY = Math.max(...ys);
   return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
 }
+export type Box = ReturnType<typeof bbox>;
 
 /** intersection of line p + t*d and q + u*e; null when parallel */
 export function lineIntersect(p: Vec2, d: Vec2, q: Vec2, e: Vec2): Vec2 | null {
   const den = cross(d, e);
-  if (Math.abs(den) < 1e-12) return null;
-  const t = cross(sub(q, p), e) / den;
-  return add(p, scale(d, t));
+  return Math.abs(den) < 1e-12 ? null : along(p, d, cross(sub(q, p), e) / den);
 }
 
 /** Sutherland–Hodgman: keep the part of poly where dot(P - origin, n) >= 0 */
 export function clipHalfPlane(poly: Vec2[], origin: Vec2, n: Vec2): Vec2[] {
   const out: Vec2[] = [];
   const f = (p: Vec2) => dot(sub(p, origin), n);
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i], q = poly[(i + 1) % poly.length];
+  for (const [p, q] of edgesOf(poly)) {
     const fp = f(p), fq = f(q);
     if (fp >= 0) out.push(p);
-    if ((fp >= 0) !== (fq >= 0)) {
-      const t = fp / (fp - fq);
-      out.push(lerp2(p, q, t));
-    }
+    if ((fp >= 0) !== (fq >= 0)) out.push(along(p, sub(q, p), fp / (fp - fq)));
   }
   return out;
 }
 
 /** remove duplicate and collinear vertices */
 export function simplify(poly: Vec2[], tol = 1e-7): Vec2[] {
-  let pts = poly.slice();
-  let changed = true;
-  while (changed && pts.length > 3) {
-    changed = false;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[(i - 1 + pts.length) % pts.length], c = pts[i], n = pts[(i + 1) % pts.length];
-      if (dist(p, c) < tol || Math.abs(cross(sub(c, p), sub(n, c))) < tol * Math.max(1, dist(p, n))) {
-        pts.splice(i, 1);
-        changed = true;
-        break;
-      }
-    }
+  const pts = poly.slice();
+  for (let i = 0; i < pts.length && pts.length > 3; i++) {
+    const p = pts[(i - 1 + pts.length) % pts.length], c = pts[i], n = pts[(i + 1) % pts.length];
+    if (dist(p, c) < tol || Math.abs(cross(sub(c, p), sub(n, c))) < tol * Math.max(1, dist(p, n))) { pts.splice(i, 1); i = -1; }
   }
   return pts;
 }
@@ -97,80 +72,43 @@ export function pointInPolygon(pt: Vec2, poly: Vec2[]): boolean {
 }
 
 export function closestOnSegment(p: Vec2, a: Vec2, b: Vec2): Vec2 {
-  const ab = sub(b, a);
-  const l2 = dot(ab, ab);
-  if (l2 < EPS) return a;
-  const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2));
-  return add(a, scale(ab, t));
+  const ab = sub(b, a), l2 = dot(ab, ab);
+  return l2 < 1e-9 ? a : along(a, ab, Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2)));
 }
-
 export const distToSegment = (p: Vec2, a: Vec2, b: Vec2) => dist(p, closestOnSegment(p, a, b));
+export const distToPolygonBoundary = (p: Vec2, poly: Vec2[]) => Math.min(...edgesOf(poly).map(([a, b]) => distToSegment(p, a, b)));
 
-export function distToPolygonBoundary(p: Vec2, poly: Vec2[]): number {
-  let m = Infinity;
-  for (let i = 0; i < poly.length; i++) m = Math.min(m, distToSegment(p, poly[i], poly[(i + 1) % poly.length]));
-  return m;
-}
-
-/** signed distance: negative inside the polygon */
-export function signedDistToPolygon(p: Vec2, poly: Vec2[]): number {
-  const d = distToPolygonBoundary(p, poly);
-  return pointInPolygon(p, poly) ? -d : d;
-}
-
-/** separating-axis overlap depth test for convex polygons; returns true when interiors overlap by > tol */
+/** separating-axis test for convex polygons; true when their interiors overlap by more than tol */
 export function convexOverlap(a: Vec2[], b: Vec2[], tol = 1e-6): boolean {
-  for (const poly of [a, b]) {
-    for (let i = 0; i < poly.length; i++) {
-      const e = sub(poly[(i + 1) % poly.length], poly[i]);
-      const n = norm(leftOf(e));
-      let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
-      for (const p of a) { const v = dot(p, n); minA = Math.min(minA, v); maxA = Math.max(maxA, v); }
-      for (const p of b) { const v = dot(p, n); minB = Math.min(minB, v); maxB = Math.max(maxB, v); }
-      if (maxA - minB <= tol || maxB - minA <= tol) return false;
-    }
+  for (const [p, q] of [...edgesOf(a), ...edgesOf(b)]) {
+    const n = norm(leftOf(sub(q, p)));
+    const pa = a.map((v) => dot(v, n)), pb = b.map((v) => dot(v, n));
+    if (Math.max(...pa) - Math.min(...pb) <= tol || Math.max(...pb) - Math.min(...pa) <= tol) return false;
   }
   return true;
 }
 
-/** minimum distance between two convex polygons (0 when overlapping) */
-export function polygonDistance(a: Vec2[], b: Vec2[]): number {
-  if (convexOverlap(a, b, 0)) return 0;
-  let m = Infinity;
-  for (const p of a) m = Math.min(m, distToPolygonBoundary(p, b));
-  for (const p of b) m = Math.min(m, distToPolygonBoundary(p, a));
-  return m;
-}
-
-export function segmentsIntersect(p1: Vec2, p2: Vec2, q1: Vec2, q2: Vec2): boolean {
-  const d1 = cross(sub(q2, q1), sub(p1, q1));
-  const d2 = cross(sub(q2, q1), sub(p2, q1));
-  const d3 = cross(sub(p2, p1), sub(q1, p1));
-  const d4 = cross(sub(p2, p1), sub(q2, p1));
-  return d1 * d2 < 0 && d3 * d4 < 0;
-}
-
+/** true when no two non-adjacent edges cross */
 export function isSimplePolygon(poly: Vec2[]): boolean {
-  const n = poly.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      if (Math.abs(i - j) <= 1 || (i === 0 && j === n - 1)) continue;
-      if (segmentsIntersect(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return false;
-    }
+  const E = edgesOf(poly), n = E.length;
+  const side = (a: Vec2, b: Vec2, p: Vec2) => cross(sub(b, a), sub(p, a));
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (i === 0 && j === n - 1) continue;
+    const [p1, p2] = E[i], [q1, q2] = E[j];
+    if (side(q1, q2, p1) * side(q1, q2, p2) < 0 && side(p1, p2, q1) * side(p1, p2, q2) < 0) return false;
   }
   return true;
 }
 
-/** deterministic hash noise in [0,1) */
-export function hash1(n: number): number {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
-  return s - Math.floor(s);
+/** smooth 1D value noise in [-1,1], deterministic */
+export function noise1(x: number, seed = 0): number {
+  const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); };
+  const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f), a = hash(i + seed * 57.3), b = hash(i + 1 + seed * 57.3);
+  return (a + (b - a) * u) * 2 - 1;
 }
 
-/** smooth 1D value noise in [-1,1] */
-export function noise1(x: number, seed = 0): number {
-  const i = Math.floor(x), f = x - i;
-  const u = f * f * (3 - 2 * f);
-  const a = hash1(i + seed * 57.3), b = hash1(i + 1 + seed * 57.3);
-  return (a + (b - a) * u) * 2 - 1;
+/** a seeded random stream in [0, 1) */
+export function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }

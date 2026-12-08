@@ -5,23 +5,17 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 // Colours are sRGB (applied after tone mapping and colour-space conversion).
-export const PAPER = new THREE.Vector3(0.953, 0.937, 0.902);
-export const INK = new THREE.Vector3(0.11, 0.105, 0.095);
 export const PAPER_CSS = '#f3efe6';
 export const INK_CSS = '#1c1b18';
 
 export const inkUniforms = {
   uScan: { value: -100 }, // x position of the sweep front (world x = plan x)
   uScanW: { value: 1.4 }, // half width of the soft front
-  // pen progress against the strokes' pen times (0..1). The drawing is shown complete from the first frame,
-  // so this stays past the last stroke; the per-stroke times remain only as build data.
-  uPen: { value: 10 },
-  uPaper: { value: PAPER },
-  uInk: { value: INK },
+  uPaper: { value: new THREE.Vector3(0.953, 0.937, 0.902) },
+  uInk: { value: new THREE.Vector3(0.11, 0.105, 0.095) },
   uCut: { value: new THREE.Vector3(0.16, 0.15, 0.14) }, // section-cut colour once materials are on
   uSky: { value: 0 }, // paper -> sky / outdoor materials
   uAnno: { value: 1 }, // annotations and sheet furniture visibility
-  uEdges: { value: 1 }, // 3D edge line visibility multiplier
   uGlow: { value: 1 }, // warm glow on the scan front (0 with reduced motion)
   uExposure: { value: 1 }, // scene exposure before tone mapping
   // the building shell in world x/z and its ceiling height: image-based light is mostly blocked indoors
@@ -29,9 +23,7 @@ export const inkUniforms = {
   uShellMax: { value: new THREE.Vector2(-1e4, -1e4) },
   uShellTop: { value: 0 },
   uIndoorEnv: { value: 1 },
-  // the living layer: one clock for wind, water and clouds (frozen in captures), and the wind strength
-  uTime: { value: 12 },
-  uWind: { value: 1 },
+  uTime: { value: 12 }, // one clock for wind, water, clouds, dust and grain (frozen in captures)
 };
 
 /** Wind displacement in world space (geometry is merged in world coordinates). aWind per vertex:
@@ -39,9 +31,9 @@ export const inkUniforms = {
  *   w = reveal threshold: with `reveal`, the vertex's card shows once uSky passes it (trees and grass grow
  *   in as the drawing comes alive and are absent from the plan)
  * cloth: x = amplitude weight (0 at the rail, 1 at the hem), y = metres along the curtain, zw = inward normal (world xz) */
-export const WIND_GLSL = /* glsl */ `
+const WIND_GLSL = /* glsl */ `
 attribute vec4 aWind;
-uniform float uTime, uWind;
+uniform float uTime;
 float inkGust(float t, float ph){ return 0.55 + 0.45 * sin(t * 0.37 + ph * 0.05) * sin(t * 0.23 + 1.7 + ph * 0.03); }
 vec3 inkSway(vec3 p, vec4 w){
   float t = uTime; vec2 wd = vec2(0.94, 0.34);
@@ -49,7 +41,7 @@ vec3 inkSway(vec3 p, vec4 w){
   float s = (sin(t * 1.15 + w.y) * 0.55 + sin(t * 1.93 + w.y * 1.7) * 0.25 + 0.4) * g;
   vec3 o = vec3(wd.x, 0.0, wd.y) * s * w.x;
   o += vec3(sin(t * 7.3 + w.y * 13.0), sin(t * 6.1 + w.y * 7.0) * 0.6, cos(t * 6.7 + w.y * 11.0)) * w.z * (0.4 + g);
-  return p + o * uWind;
+  return p + o;
 }
 vec3 inkCloth(vec3 p, vec4 w){
   float t = uTime;
@@ -57,10 +49,9 @@ vec3 inkCloth(vec3 p, vec4 w){
   float wave = sin(t * 1.3 - w.y * 2.2) * 0.6 + sin(t * 2.1 - w.y * 3.7 + 1.3) * 0.3 + 0.35;
   vec2 o = w.zw * w.x * w.x * (0.03 + 0.11 * g) * wave;
   float side = sin(t * 0.9 - w.y * 1.4) * 0.03 * w.x * g;
-  return p + vec3(o.x + w.w * side, 0.0, o.y - w.z * side) * uWind;
+  return p + vec3(o.x + w.w * side, 0.0, o.y - w.z * side);
 }
 `;
-
 
 /** The scene is drawn into an off-screen buffer for post-processing. three.js turns tone mapping and sRGB
  * output off for render targets, but the ink look mixes paper and ink as final display colours, so every
@@ -68,28 +59,23 @@ vec3 inkCloth(vec3 p, vec4 w){
  * therefore holds display colours whether it goes to the screen or through post. */
 export const DISPLAY_GLSL = /* glsl */ `
 uniform float uExposure;
-#define INK_NAN ${new URLSearchParams(location.search).has('nan') ? 'vec3(1.0, 0.0, 1.0)' : 'vec3(0.0)'}
 vec3 inkRRT(vec3 v){ vec3 a = v*(v+0.0245786)-0.000090537; vec3 b = v*(0.983729*v+0.4329510)+0.238081; return a/b; }
 vec3 inkACES(vec3 c){
   const mat3 I = mat3(vec3(0.59719,0.07600,0.02840), vec3(0.35458,0.90834,0.13383), vec3(0.04823,0.01566,0.83777));
   const mat3 O = mat3(vec3(1.60475,-0.10208,-0.00327), vec3(-0.53108,1.10813,-0.07276), vec3(-0.07367,-0.00605,1.07602));
-  if (any(isnan(c)) || any(isinf(c))) return INK_NAN; c = max(c, vec3(0.0)) * (uExposure / 0.6); c = I * c; c = inkRRT(c); c = O * c; return clamp(c, 0.0, 1.0); }
+  if (any(isnan(c)) || any(isinf(c))) return vec3(0.0); c = max(c, vec3(0.0)) * (uExposure / 0.6); c = I * c; c = inkRRT(c); c = O * c; return clamp(c, 0.0, 1.0); }
 vec3 inkSRGB(vec3 c){ return mix(c * 12.92, pow(max(c, vec3(0.0)), vec3(0.41666)) * 1.055 - 0.055, step(vec3(0.0031308), c)); }
 `;
 
 export interface InkOptions {
   /** back faces render as the section cut (walls) */
   poche?: boolean;
-  /** the poché is drawn by the pen along the wall axis (needs aPen, aAxis attributes) */
-  penWall?: boolean;
   /** ink amount follows uSky instead of the scan (outdoor things) */
   outdoor?: boolean;
   /** draw as plain paper, no hatching (outdoor) */
   plain?: boolean;
   /** fake ambient occlusion near floor and ceiling (walls) */
   wallAO?: boolean;
-  /** pen reveal for whole objects: reveal when uPen passes aPenObj (furniture etc.) via uniform */
-  penAt?: number;
   /** re-colour a photographic diffuse map: keep its luminance pattern (normalised by its mean), take hue from .color */
   tint?: { value: number };
   /** displace vertices in the wind (needs an aWind attribute) */
@@ -103,6 +89,7 @@ export interface InkOptions {
   /** animated light caustics (pool floor and walls) */
   caustics?: boolean;
 }
+const FLAGS = ['wind', 'reveal', 'twoSided', 'water', 'caustics', 'poche', 'outdoor', 'plain', 'wallAO'] as const;
 
 const NOISE = /* glsl */ `
 float inkHash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
@@ -118,17 +105,16 @@ float inkLine(float x, float halfw){ float d = abs(fract(x + 0.5) - 0.5); float 
 `;
 
 export function inkify<T extends THREE.Material>(mat: T, opts: InkOptions = {}): T {
-  const key = `ink:${opts.wind ?? ''}${opts.reveal ? 'r' : ''}${opts.twoSided ? 1 : 0}${opts.water ? 1 : 0}${opts.caustics ? 1 : 0}${opts.poche ? 1 : 0}${opts.penWall ? 1 : 0}${opts.outdoor ? 1 : 0}${opts.plain ? 1 : 0}${opts.wallAO ? 1 : 0}${opts.penAt !== undefined ? 1 : 0}${opts.tint ? 1 : 0}:${mat.type}`;
-  const penAt = { value: opts.penAt ?? 0 };
+  const key = `ink:${FLAGS.map((f) => opts[f] ?? 0)}:${opts.tint ? 1 : 0}:${mat.type}`;
   const tintMean = opts.tint ?? { value: 1 };
+  const reveal = opts.reveal ? 'varying float vReveal;' : '';
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, inkUniforms, { uPenAt: penAt, uTintMean: tintMean });
+    Object.assign(sh.uniforms, inkUniforms, { uTintMean: tintMean });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vInkWP; varying vec3 vInkWN;
-${opts.penWall ? 'attribute vec2 aPen; attribute vec4 aAxis; varying vec2 vPen; varying vec4 vAxis;' : ''}
 ${opts.wind ? WIND_GLSL : ''}
-${opts.reveal ? 'varying float vReveal;' : ''}`)
+${reveal}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 ${opts.reveal ? 'vReveal = aWind.w;' : ''}
 ${opts.wind === 'sway' ? 'transformed = inkSway(transformed, aWind);' : opts.wind === 'cloth' ? 'transformed = inkCloth(transformed, aWind);' : ''}`)
@@ -137,8 +123,7 @@ ${opts.wind === 'sway' ? 'transformed = inkSway(transformed, aWind);' : opts.win
 #ifdef USE_INSTANCING
   iwp = instanceMatrix * iwp; iwn = mat3(instanceMatrix) * iwn;
 #endif
-  iwp = modelMatrix * iwp; vInkWP = iwp.xyz; vInkWN = normalize(mat3(modelMatrix) * iwn); }
-${opts.penWall ? 'vPen = aPen; vAxis = aAxis;' : ''}`);
+  iwp = modelMatrix * iwp; vInkWP = iwp.xyz; vInkWN = normalize(mat3(modelMatrix) * iwn); }`);
     if (opts.tint) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
 #ifdef USE_MAP
   vec4 sampledDiffuseColor = texture2D( map, vMapUv );
@@ -148,10 +133,9 @@ ${opts.penWall ? 'vPen = aPen; vAxis = aAxis;' : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vInkWP; varying vec3 vInkWN;
-uniform float uScan, uScanW, uPen, uSky, uGlow, uPenAt, uTintMean; uniform vec3 uPaper, uInk, uCut;
+uniform float uScan, uScanW, uSky, uGlow, uTintMean; uniform vec3 uPaper, uInk, uCut;
 uniform vec2 uShellMin, uShellMax; uniform float uShellTop, uIndoorEnv, uTime;
-${opts.penWall ? 'varying vec2 vPen; varying vec4 vAxis;' : ''}
-${opts.reveal ? 'varying float vReveal;' : ''}
+${reveal}
 ${NOISE}
 ${DISPLAY_GLSL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -192,9 +176,6 @@ ${opts.water ? `{ // sum of travelling ripples, world xz; slope -> normal
     lit *= 1.0 - 0.3 * inkCloud(vInkWP.xz, uTime); // cloud shadows drifting over the garden
     float far = smoothstep(25.0, 160.0, length(vInkWP.xz - (uShellMin + uShellMax) * 0.5));
     lit = mix(lit, vec3(0.93, 0.86, 0.74), far * 0.85); }` : ''}
-  ${opts.penWall ? `{ vec2 pp = vec2(vInkWP.x, -vInkWP.z); float along = clamp(dot(pp - vAxis.xy, vAxis.zw), 0.0, 1.0);
-    if (mix(vPen.x, vPen.y, along) > uPen) discard; }` : ''}
-  ${opts.penAt !== undefined ? 'if (uPenAt > uPen) discard;' : ''}
   ${opts.reveal ? 'if (vReveal >= uSky) discard;' : ''}
   vec3 N = normalize(vInkWN) * (gl_FrontFacing ? 1.0 : -1.0);
   float k = ${opts.outdoor ? '1.0 - uSky' : 'smoothstep(uScan - uScanW, uScan + uScanW, vInkWP.x)'};
@@ -225,26 +206,22 @@ ${opts.water ? `{ // sum of travelling ripples, world xz; slope -> normal
   return mat;
 }
 
-/** Patch a LineMaterial: per-segment pen times, width factor and fade group. */
-export function inkLineMaterial(params: { color?: THREE.ColorRepresentation; linewidth: number; depthTest?: boolean; clip?: THREE.Plane[] }) {
-  const m = new LineMaterial({
-    color: params.color ?? INK_CSS,
-    linewidth: params.linewidth,
-    transparent: true,
-    depthWrite: false,
-    depthTest: params.depthTest ?? true,
-    worldUnits: false,
-  });
+/** which uniform fades a line: plan lines and 3D edges go with the sweep, annotations with uAnno, tree
+ * canopies as the real trees grow in */
+export const LINE_GROUP = { plan: 0, anno: 1, edge: 2, pencil: 3, canopy: 4 } as const;
+
+/** A fat-line material with a per-segment width factor and fade group (instanceMeta). */
+export function inkLineMaterial(color: THREE.ColorRepresentation = INK_CSS, clip?: THREE.Plane[]) {
+  const m = new LineMaterial({ color, linewidth: 1, transparent: true, depthWrite: false });
   m.toneMapped = false;
-  if (params.clip) m.clippingPlanes = params.clip;
+  if (clip) m.clippingPlanes = clip;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, inkUniforms);
     sh.vertexShader = sh.vertexShader
       .replace('attribute vec3 instanceEnd;', `attribute vec3 instanceEnd;
-attribute vec2 instancePen; attribute vec2 instanceMeta;
-varying float vPenT; varying float vWX; varying vec2 vMeta;`)
+attribute vec2 instanceMeta;
+varying float vWX; varying vec2 vMeta;`)
       .replace('float aspect = resolution.x / resolution.y;', `float aspect = resolution.x / resolution.y;
-vPenT = position.y < 0.5 ? instancePen.x : instancePen.y;
 vWX = (modelMatrix * vec4(position.y < 0.5 ? instanceStart : instanceEnd, 1.0)).x;
 vMeta = instanceMeta;`)
       .replace('offset *= linewidth;', 'offset *= linewidth * instanceMeta.x;');
@@ -252,14 +229,12 @@ vMeta = instanceMeta;`)
       .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = inkSRGB(gl_FragColor.rgb);')
       .replace('uniform float linewidth;', `uniform float linewidth;
 ${DISPLAY_GLSL}
-uniform float uPen, uScan, uScanW, uAnno, uEdges, uSky;
-varying float vPenT; varying float vWX; varying vec2 vMeta;`)
+uniform float uScan, uScanW, uAnno, uSky;
+varying float vWX; varying vec2 vMeta;`)
       .replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );', `
-if (vPenT > uPen) discard;
 float kk = smoothstep(uScan - uScanW, uScan + uScanW, vWX);
 float g = vMeta.y;
-// plan lines fade with the sweep, annotations with uAnno, tree canopies as the real trees grow in
-float fade = g < 0.5 ? kk : (g < 1.5 ? uAnno : (g < 2.5 ? kk * uEdges : (g < 3.5 ? uAnno * 0.8 : 1.0 - smoothstep(0.02, 0.6, uSky))));
+float fade = g < 0.5 || (g > 1.5 && g < 2.5) ? kk : (g < 1.5 ? uAnno : (g < 3.5 ? uAnno * 0.8 : 1.0 - smoothstep(0.02, 0.6, uSky)));
 alpha *= fade;
 if (alpha < 0.004) discard;
 gl_FragColor = vec4( diffuseColor.rgb, alpha );`);
@@ -268,21 +243,19 @@ gl_FragColor = vec4( diffuseColor.rgb, alpha );`);
   return m;
 }
 
-export const LINE_GROUP = { plan: 0, anno: 1, edge: 2, pencil: 3, canopy: 4 } as const;
-
-/** shadow-pass material that moves with the wind like its visible twin (and honours an alpha-tested map) */
-export function windDepthMaterial(kind: 'sway' | 'cloth', map: THREE.Texture | null, alphaTest: number, reveal = false) {
+/** shadow-pass material for trees: moves with the wind like its visible twin, honours an alpha-tested map,
+ * and a tree that has not grown in yet casts no shadow either */
+export function windDepthMaterial(map: THREE.Texture | null, alphaTest: number) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTime: inkUniforms.uTime, uWind: inkUniforms.uWind, uSky: inkUniforms.uSky });
+    Object.assign(sh.uniforms, { uTime: inkUniforms.uTime, uSky: inkUniforms.uSky });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${WIND_GLSL}\nvarying float vReveal;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvReveal = aWind.w;\ntransformed = ${kind === 'sway' ? 'inkSway' : 'inkCloth'}(transformed, aWind);`);
-    // a tree that has not grown in yet casts no shadow either
-    if (reveal) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvReveal = aWind.w;\ntransformed = inkSway(transformed, aWind);');
+    sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uSky; varying float vReveal;')
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vReveal >= uSky) discard;');
   };
-  m.customProgramCacheKey = () => `winddepth:${kind}${reveal ? ':r' : ''}`;
+  m.customProgramCacheKey = () => 'winddepth';
   return m;
 }

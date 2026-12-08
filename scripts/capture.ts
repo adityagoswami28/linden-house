@@ -4,12 +4,10 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { blankness, frames, launch, open, serve } from './lib';
 import { topViewFrame } from '../src/plan/svg';
-import { derive } from '../src/plan/derive';
-import type { Plan } from '../src/plan/types';
+import { derive, wallPieces } from '../src/plan/derive';
+import type { Plan, Vec2 } from '../src/plan/types';
 import { pointInPolygon } from '../src/plan/geom';
-import { wallPieces } from '../src/plan/derive';
 import { buildBlockers, clearance, segmentsOf } from '../src/walk/collision';
-import type { Vec2 } from '../src/plan/types';
 
 export const PROGRESS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1];
 export const VIEWPORTS = [

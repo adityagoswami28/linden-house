@@ -39,7 +39,7 @@ You collide with walls, furniture and closed doors, and you pass through the ope
 ## Layout
 - `data/plan.json`: the single source of truth (nodes, walls, openings, rooms, furniture).
 - `src/plan/`: plan types, `derive()` (wall outlines, mitres, openings, rooms) and the plan SVG.
-- `src/scene/`: walls, floors, trim, furniture, lights, outdoor scene, ink shader and pen lines.
+- `src/scene/`: walls, floors, trim, furniture, lights, outdoor scene, ink shader and ink lines.
 - `src/scene/assets.ts`, `models.ts`, `mood.ts`, `post.ts`: Poly Haven textures, HDRI skies and models, the sky mood, and the post chain (AO, bloom, grade).
 - `src/scene/life.ts`: the moving layer: leaf-card trees and lawn tufts in the wind (their shadows move through the glazing), sheer curtains, the garden pool (ripples, caustics) and drifting cloud shadows that also dim the sun.
 - `src/ui/story.ts`: chapter cards, the room card while walking and the opening title (GSAP).
