@@ -3,12 +3,14 @@
 // wait for every texture before compiling and uploading.
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const BASE = `${import.meta.env.BASE_URL}assets/ph`;
 
 export const manager = new THREE.LoadingManager();
 const texLoader = new THREE.TextureLoader(manager);
 const hdrLoader = new HDRLoader(manager);
+const gltfLoader = new GLTFLoader(manager);
 
 let anisotropy = 8;
 export function setAnisotropy(a: number) { anisotropy = a; }
@@ -79,6 +81,20 @@ export function hdri(id: string, res: '2k' | '4k'): Promise<THREE.DataTexture> {
       t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
       resolve(t);
     }, undefined, reject);
+  });
+  pending.push(p);
+  return p;
+}
+
+/** a Poly Haven glTF model (its own PBR textures come with it) */
+export function gltfModel(id: string, res: '1k' | '2k'): Promise<THREE.Group> {
+  const p = gltfLoader.loadAsync(`${BASE}/models/${id}/${id}_${res}.gltf`).then((g) => {
+    g.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!m) return;
+      for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = anisotropy;
+    });
+    return g.scene;
   });
   pending.push(p);
   return p;

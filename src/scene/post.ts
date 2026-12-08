@@ -10,11 +10,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { inkUniforms } from './ink';
 
-/** GTAO that also leaves out full-screen helpers and text (meshes tagged userData.noAO) and honours the cut */
+/** GTAO that also leaves out fat ink lines (LineSegments2, which GTAO's own filter misses: drawn with its normal
+ * material they become solid black quads), full-screen helpers and text (userData.noAO), and honours the cut */
 class SceneAOPass extends GTAOPass {
   render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt?: number, mask?: boolean) {
     const hidden: THREE.Object3D[] = [];
-    this.scene.traverse((o) => { if (o.userData.noAO && o.visible) { o.visible = false; hidden.push(o); } });
+    this.scene.traverse((o) => { if ((o.userData.noAO || (o as any).isLineSegments2) && o.visible) { o.visible = false; hidden.push(o); } });
     // @ts-expect-error three's typings omit the optional arguments
     super.render(renderer, writeBuffer, readBuffer, dt, mask);
     for (const o of hidden) o.visible = true;
@@ -67,9 +68,11 @@ export function makePost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, came
   ao.normalMaterial.clippingPlanes = [cutPlane];
   ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 16 });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+  const off = new URLSearchParams(location.search).get('post') ?? '';
+  if (off.includes('aoonly')) ao.output = GTAOPass.OUTPUT.Denoise;
+  if (off.includes('normals')) ao.output = GTAOPass.OUTPUT.Normal;
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.6, 0.94);
   const finish = new ShaderPass(FinishShader);
-  const off = new URLSearchParams(location.search).get('post') ?? '';
   composer.addPass(renderPass);
   if (!off.includes('noao')) composer.addPass(ao);
   if (!off.includes('nobloom')) composer.addPass(bloom);

@@ -31,8 +31,21 @@ export const HDRIS = {
   kloofendal_48d_partly_cloudy_puresky: ['2k', '4k'],
   qwantani_night_puresky: ['2k'],
 };
-/** glTF models (phase B) */
-export const MODELS = {};
+/** glTF models: furniture fitted to plan.json sizes, and accessories */
+export const MODELS = {
+  modern_arm_chair_01: '2k',
+  dining_chair_02: '2k',
+  modern_coffee_table_01: '2k',
+  potted_plant_01: '2k',
+  side_table_01: '2k',
+  throw_pillows_01: '2k',
+  modern_ceiling_lamp_01: '1k',
+  hanging_picture_frame_02: '1k',
+  standing_picture_frame_01: '1k',
+  ceramic_vase_01: '1k',
+  ceramic_vase_03: '1k',
+  potted_plant_04: '1k',
+};
 
 const MAPS = { Diffuse: 'diff', nor_gl: 'nor_gl', arm: 'arm' };
 

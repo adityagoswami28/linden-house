@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { allLoaded, MOODS, onProgress, setAnisotropy } from './scene/assets';
 import { applyMood } from './scene/mood';
 import { makePost } from './scene/post';
+import { loadModels } from './scene/models';
 import planJson from '../data/plan.json';
 import type { Plan } from './plan/types';
 import { derive } from './plan/derive';
@@ -50,7 +51,13 @@ renderer.shadowMap.autoUpdate = false;
 renderer.setClearColor(PAPER_CSS, 1);
 const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, Math.min(innerWidth, innerHeight) < 700 ? 1.5 : 1.75);
 
-const built = buildScene(d);
+// models are needed to build the scene, so the loader shows progress from here on
+{
+  const bar = document.querySelector('#loader .bar') as HTMLElement | null;
+  onProgress((f) => { if (bar) bar.style.transform = `scaleX(${f})`; });
+}
+const models = topView ? new Map() : await loadModels();
+const built = buildScene(d, models);
 const { scene } = built;
 
 const camera = new THREE.PerspectiveCamera(2, innerWidth / innerHeight, 1, 1000);
@@ -413,6 +420,8 @@ const ready = new Promise<void>((r) => (resolveReady = r));
     enterWalkFromCamera() { enterWalk(); applyWalkCamera(); render(); return { x: walker.x, y: walker.y, heading: walker.heading, pitch: walker.pitch }; },
     radius: WALK.radius,
     info,
+    /** meshes whose material samples textures but whose geometry has no UVs (renders NaN/black) */
+    missingUV: () => { const out: string[] = []; scene.traverse((o) => { const m = o as THREE.Mesh; const mat = m.material as THREE.MeshStandardMaterial; if (m.isMesh && mat && (mat.map || mat.normalMap) && !m.geometry.getAttribute('uv')) out.push(m.name || mat.name || m.uuid); }); return out; },
     errors: () => errors.slice(),
   },
 };
@@ -429,8 +438,6 @@ async function boot() {
   }
   document.body.classList.add('locked');
   // compile every program and upload every texture before scrolling is enabled
-  const bar = document.querySelector('#loader .bar') as HTMLElement | null;
-  onProgress((f) => { if (bar) bar.style.transform = `scaleX(${f})`; });
   await allLoaded();
   await moodReady;
   update(0);

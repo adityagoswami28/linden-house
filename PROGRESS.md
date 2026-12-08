@@ -57,3 +57,19 @@ models, C GSAP + Lenis scroll direction and room chapters, D light moods.
 - Health row: `renderer.info` now counts every pass of a frame, not only the last, so the draw-call figure
   (161, budget 300) includes the AO and post passes.
 - `npm run verify`: all 9 rows PASS (2026-12-08T00:52:58Z).
+
+## Realism pass: phase B, furniture models
+- Five furniture types now use Poly Haven models (armchair, dining chairs, coffee table, plant, bedside
+  tables), turned to face the plan front and scaled per axis to exactly the plan box, so the Built-walls row
+  still measures 0.000 mm. The sofa, bed, kitchen, bath, bookcase, dresser and wardrobe stay code-built: the
+  available models were the wrong style (antique, leather chesterfield) or would need heavy stretching.
+- Accessories (pillows, pendant lamp, pictures, vases, succulents) sit on their furniture in its local frame
+  and replace the code-built cylinders and blobs. The picture over the bed is hung on the wall behind it
+  using the measured gap to the room boundary.
+- The plan pen draws each model's own edges (40° crease angle); the plant uses its code-built stand-in so
+  the drawing is not a scribble of leaves.
+- Bug: GTAO's own filter hides Line2 but not LineSegments2, so every fat ink line was drawn into the AO
+  normal buffer as a solid quad, and an open door's outline painted the door black. The AO pass now hides
+  LineSegments2 as well.
+- `npm run verify`: all 9 rows PASS; 188 draw calls and 1.13 M triangles per frame across all passes
+  (budgets 300 / 1.5 M).

@@ -7,7 +7,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import type { Derived, DerivedOpening, DerivedWall } from '../plan/derive';
 import { cutWallPolygons, doorSwingPolygon, wallPieces } from '../plan/derive';
 import type { Vec2 } from '../plan/types';
-import { add, cross, dist, distToPolygonBoundary, dot, leftOf, norm, pointInPolygon, scale, sub } from '../plan/geom';
+import { add, cross, dist, distToPolygonBoundary, dot, leftOf, norm, pointInPolygon, rotate, scale, sub } from '../plan/geom';
 import { planToWorld } from '../plan/axes';
 import { flat, planBox, planUV1, prism } from './prism';
 import { DISPLAY_GLSL, inkLineMaterial, inkUniforms, INK_CSS, LINE_GROUP } from './ink';
@@ -16,6 +16,7 @@ import { buildLabels, type Label } from './labels';
 import { buildFurniture, mergeSimple, type MatKey } from './furniture';
 import { backdropTexture, rugTexture, std, worldUV } from './materials';
 import { pbr } from './assets';
+import { ACCESSORY_MODELS, FURNITURE_MODELS, inkModelMaterial, mergeByMaterial, placeAccessory, placeModel, type Models } from './models';
 
 export const PEN = new PenSchedule({
   walls_ext: [0.01, 0.27],
@@ -237,7 +238,7 @@ function floorAO(d: Derived) {
 }
 
 // ---------------------------------------------------------------- the builder
-export function buildScene(d: Derived): BuiltScene {
+export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   RectAreaLightUniformsLib.init();
   const H = d.wallHeight;
   const scene = new THREE.Scene();
@@ -425,8 +426,8 @@ export function buildScene(d: Derived): BuiltScene {
   const glassGeos: THREE.BufferGeometry[] = [];
   const leafGeos: THREE.BufferGeometry[] = [];
   let frontDoor: BuiltScene['frontDoor'] | null = null;
-  const addObjEdges = (g: THREE.BufferGeometry, phase: string, width = 1, lift = 0.004) => {
-    const eg = new THREE.EdgesGeometry(g, 25);
+  const addObjEdges = (g: THREE.BufferGeometry, phase: string, width = 1, lift = 0.004, angle = 25) => {
+    const eg = new THREE.EdgesGeometry(g, angle);
     const p = eg.getAttribute('position');
     for (let i = 0; i < p.count; i += 2) edges.add({ pts: [[p.getX(i), p.getY(i), p.getZ(i)], [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]], phase, group: LINE_GROUP.edge, width, lift });
   };
@@ -464,7 +465,7 @@ export function buildScene(d: Derived): BuiltScene {
         const leafGeo = prism(poly, 0.008, 0.008 + LH);
         const handle = planBox(...add(scale(along, LW - 0.07), scale(into, 0.03)), 0.12, 0.02, 0.98, 1.0, Math.atan2(along[1], along[0]));
         const handle2 = planBox(...add(scale(along, LW - 0.07), scale(into, -LTk - 0.03)), 0.12, 0.02, 0.98, 1.0, Math.atan2(along[1], along[0]));
-        const g = mergeSimple([leafGeo]);
+        const g = mergeSimple([worldUV(leafGeo)]); // UVs: the oak veneer normal map needs them
         const pivot = new THREE.Object3D();
         pivot.position.set(...planToWorld(hingeIn[0], hingeIn[1], 0));
         const leafMesh = new THREE.Mesh(g, s.entrance ? M.frontDoorLeaf : M.doorLeaf);
@@ -545,8 +546,34 @@ export function buildScene(d: Derived): BuiltScene {
   // ---- furniture, merged per material
   const byMat = new Map<MatKey, THREE.BufferGeometry[]>();
   const furnitureParts: BuiltScene['furnitureParts'] = [];
+  const modelParts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
   for (const f of d.furniture) {
-    const parts = buildFurniture(f);
+    let parts = buildFurniture(f);
+    const spec = FURNITURE_MODELS[f.spec.type];
+    const src = spec && models.get(spec.id);
+    if (spec && src) {
+      // the model replaces the code-built body; code-built accessories stay
+      for (const pm of placeModel(src, spec, f)) {
+        modelParts.push({ geo: pm.geo, mat: inkModelMaterial(pm.src, clip) });
+        furnitureParts.push({ id: f.spec.id, accessory: false, positions: pm.geo.getAttribute('position').array as Float32Array });
+        if (!spec.proxyEdges) addObjEdges(pm.geo, 'furniture', 1, 0.004, 40);
+      }
+      if (spec.proxyEdges) for (const pt of parts) if (!pt.accessory && pt.edges !== false) addObjEdges(pt.geo, 'furniture');
+      parts = parts.filter((pt) => pt.accessory);
+    }
+    for (const a of ACCESSORY_MODELS) {
+      const asrc = a.type === f.spec.type && models.get(a.id);
+      if (!asrc) continue;
+      // free space between the piece's back edge and the room boundary (for things hung on the wall behind it)
+      const room = d.roomById.get(f.spec.room)!;
+      const back = add(f.spec.at, rotate([0, f.spec.size[1] / 2], f.angle));
+      const ctx = { ceiling: H, gap: distToPolygonBoundary(back, room.net) };
+      for (const pm of placeAccessory(asrc, a, f, ctx)) {
+        modelParts.push({ geo: pm.geo, mat: inkModelMaterial(pm.src, clip) });
+        furnitureParts.push({ id: f.spec.id, accessory: true, positions: pm.geo.getAttribute('position').array as Float32Array });
+        addObjEdges(pm.geo, 'furniture', 0.8, 0.004, 40);
+      }
+    }
     parts.forEach((pt, i) => {
       let g = pt.mat === 'rug' ? rugUV(pt.geo, f) : worldUV(pt.geo);
       if (pt.mat === 'books') {
@@ -577,6 +604,7 @@ export function buildScene(d: Derived): BuiltScene {
     m.name = `furniture:${k}`;
     furnRoot.add(m);
   }
+  for (const m of mergeByMaterial(modelParts)) { m.name = 'furniture:model'; furnRoot.add(m); }
   scene.add(furnRoot);
   furnitureGroups.push({ id: 'all', meshes: furnRoot.children as THREE.Mesh[] });
 

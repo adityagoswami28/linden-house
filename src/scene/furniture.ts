@@ -159,10 +159,9 @@ const BUILDERS: Record<string, Fn> = {
     const inner = w - 2 * arm, cw = inner / 2;
     for (let i = 0; i < 2; i++) {
       const x0 = -w / 2 + arm + i * cw;
-      b.rbox(x0 + 0.005, x0 + cw - 0.005, -d / 2 + 0.01, d / 2 - back, 0.4, 0.54, 0.05, 'cushion');
-      b.rbox(x0 + 0.01, x0 + cw - 0.01, d / 2 - back - 0.13, d / 2 - back, 0.54, 0.8, 0.05, 'cushion');
+      b.rbox(x0 + 0.005, x0 + cw - 0.005, -d / 2 + 0.01, d / 2 - back, 0.4, 0.54, 0.07, 'sofa');
+      b.rbox(x0 + 0.01, x0 + cw - 0.01, d / 2 - back - 0.15, d / 2 - back, 0.54, 0.8, 0.07, 'sofa');
     }
-    b.rbox(-w / 2 + arm + 0.05, -w / 2 + arm + 0.45, d / 2 - back - 0.26, d / 2 - back - 0.12, 0.54, 0.86, 0.04, 'throw', { accessory: true });
   },
   armchair(b, w, d, h) {
     const arm = 0.13, back = 0.16;
@@ -176,13 +175,11 @@ const BUILDERS: Record<string, Fn> = {
     legs(b, w, d, 0.07, 0.03, h - 0.04, 'black', true);
     b.rbox(-w / 2, w / 2, -d / 2, d / 2, h - 0.04, h, 0.04, 'walnut');
     b.box(-0.3, 0.02, -0.12, 0.12, h, h + 0.035, 'books', { accessory: true });
-    b.cyl(0.3, 0.05, 0.06, h, h + 0.16, 'ceramic', { accessory: true });
   },
   table(b, w, d, h) {
     legs(b, w, d, 0.06, 0.06, h - 0.035, 'oak');
     b.box(-w / 2 + 0.08, w / 2 - 0.08, -d / 2 + 0.08, d / 2 - 0.08, h - 0.11, h - 0.035, 'oak');
     b.rbox(-w / 2, w / 2, -d / 2, d / 2, h - 0.035, h, 0.01, 'oak');
-    b.ellipse(0, 0, 0.17, 0.17, h, h + 0.08, 'ceramic', { accessory: true });
   },
   chair(b, w, d, h) {
     const seatD = d - 0.05;
@@ -211,7 +208,6 @@ const BUILDERS: Record<string, Fn> = {
     b.cyl(-0.2, 0.25, 0.018, h, h + 0.28, 'steel', { accessory: true });
     b.box(-0.21, -0.19, 0.08, 0.26, h + 0.26, h + 0.285, 'steel', { accessory: true });
     // a few things on the worktop
-    b.cyl(-1.2, 0.15, 0.06, h, h + 0.2, 'ceramic', { accessory: true });
     b.box(1.3, 1.5, 0.05, 0.25, h, h + 0.3, 'oak', { accessory: true });
   },
   fridge(b, w, d, h) {
@@ -275,7 +271,6 @@ const BUILDERS: Record<string, Fn> = {
     legs(b, w, d, 0.02, 0.03, h - 0.03, 'black');
     b.box(-w / 2, w / 2, -d / 2, d / 2, h - 0.03, h, 'walnut');
     b.box(-w / 2 + 0.03, w / 2 - 0.03, -d / 2 + 0.02, d / 2 - 0.01, h - 0.18, h - 0.03, 'walnut');
-    b.cyl(0.22, 0.02, 0.1, h, h + 0.05, 'ceramic', { accessory: true });
     b.rbox(-0.32, -0.02, d / 2 - 0.02, d / 2, h + 0.15, h + 0.85, 0.12, 'mirror', { accessory: true });
   },
   bed(b, w, d, h) {
@@ -286,7 +281,7 @@ const BUILDERS: Record<string, Fn> = {
     b.rbox(-w / 2 + 0.02, w / 2 - 0.02, -d / 2 + 0.02, d / 2 - head - 0.01, 0.3, 0.5, 0.06, 'linen');
     b.rbox(-w / 2 + 0.005, w / 2 - 0.005, -d / 2 + 0.005, d / 2 - head - 0.62, 0.42, 0.56, 0.05, 'duvet');
     b.rbox(-w / 2 + 0.01, w / 2 - 0.01, -d / 2 + 0.12, -d / 2 + 0.55, 0.56, 0.6, 0.04, 'throw');
-    for (const s of [-1, 1]) b.rbox(s * 0.04 + (s < 0 ? -w / 2 + 0.08 : 0), s < 0 ? -0.04 : w / 2 - 0.08, d / 2 - head - 0.5, d / 2 - head - 0.06, 0.5, 0.66, 0.08, 'cushion');
+    for (const s of [-1, 1]) b.rbox(s * 0.04 + (s < 0 ? -w / 2 + 0.08 : 0), s < 0 ? -0.04 : w / 2 - 0.08, d / 2 - head - 0.5, d / 2 - head - 0.06, 0.5, 0.64, 0.09, 'linen');
   },
   bedside(b, w, d, h) {
     b.box(-w / 2, w / 2, -d / 2, d / 2, 0.08, h, 'walnut');
@@ -314,9 +309,6 @@ const BUILDERS: Record<string, Fn> = {
       const z0 = 0.14 + i * ((h - 0.16) / 3);
       b.box(-w / 2 + 0.02, w / 2 - 0.02, -d / 2, -d / 2 + 0.02, z0, z0 + (h - 0.16) / 3 - 0.01, 'walnut');
     }
-    b.frustum(-0.35, 0.05, 0.08, 0.06, h, h + 0.16, 'pot', { accessory: true });
-    b.blob(-0.35, 0.05, h + 0.25, 0.1, 0.12, 'leaf', 9, { accessory: true });
-    b.box(0.2, 0.45, 0.12, 0.14, h, h + 0.3, 'walnut', { accessory: true });
   },
   bathtub(b, w, d, h) {
     const outer = roundedRect(-w / 2, w / 2, -d / 2, d / 2, 0.06);

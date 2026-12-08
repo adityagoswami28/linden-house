@@ -14,7 +14,7 @@ made in code.
 | [long_white_tiles](https://polyhaven.com/a/long_white_tiles) | 2k | bathroom wall tiles |
 | [terrazzo_tiles](https://polyhaven.com/a/terrazzo_tiles) | 2k | hall and bathroom floor |
 | [marble_01](https://polyhaven.com/a/marble_01) | 2k | counter and table tops |
-| [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone) | 2k | sofa (re-coloured) |
+| [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone) | 2k | sofa and headboard (re-coloured) |
 | [velour_velvet](https://polyhaven.com/a/velour_velvet) | 1k | armchair, cushions (re-coloured) |
 | [rough_linen](https://polyhaven.com/a/rough_linen) | 2k | bed linen (re-coloured) |
 | [waffle_pique_cotton](https://polyhaven.com/a/waffle_pique_cotton) | 1k | duvet (re-coloured) |
@@ -31,3 +31,21 @@ made in code.
 | [table_mountain_2_puresky](https://polyhaven.com/a/table_mountain_2_puresky) | 2k + 4k | "golden" mood: lighting (2k) and visible sky (4k) |
 | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | 2k + 4k | "day" mood (`?mood=day`) |
 | [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky) | 2k | night mood (planned) |
+
+## Models (glTF)
+Furniture models are fitted into their plan.json boxes (per-axis scale to the exact plan size); accessories
+keep their proportions.
+| Asset | Res. | Used for |
+|---|---|---|
+| [modern_arm_chair_01](https://polyhaven.com/a/modern_arm_chair_01) | 2k | armchair |
+| [dining_chair_02](https://polyhaven.com/a/dining_chair_02) | 2k | the four dining chairs |
+| [modern_coffee_table_01](https://polyhaven.com/a/modern_coffee_table_01) | 2k | coffee table |
+| [potted_plant_01](https://polyhaven.com/a/potted_plant_01) | 2k | living-room plant |
+| [side_table_01](https://polyhaven.com/a/side_table_01) | 2k | both bedside tables |
+| [throw_pillows_01](https://polyhaven.com/a/throw_pillows_01) | 2k | cushions on the sofa and bed |
+| [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01) | 1k | pendant over the dining table |
+| [hanging_picture_frame_02](https://polyhaven.com/a/hanging_picture_frame_02) | 1k | picture over the bed |
+| [standing_picture_frame_01](https://polyhaven.com/a/standing_picture_frame_01) | 1k | photo on the dresser |
+| [ceramic_vase_01](https://polyhaven.com/a/ceramic_vase_01) | 1k | vase on the dining table |
+| [ceramic_vase_03](https://polyhaven.com/a/ceramic_vase_03) | 1k | vases on the coffee table and console |
+| [potted_plant_04](https://polyhaven.com/a/potted_plant_04) | 1k | succulents on the dresser, worktop and vanity |
