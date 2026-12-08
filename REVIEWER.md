@@ -77,6 +77,8 @@ Round 2 summary: **wrong against plan: none.** Three items were uncertain:
 None of these is a disagreement with the plan.
 
 ## Round 3 (final): all nine images from the final build
+This section is my summary. The reviewer's full report, copied unedited, is in the appendix at the end of this file.
+
 A third reviewer, fresh, checked `top-model.png` and all eight room views from the final `npm run verify` run. Those images were written 18:56–18:58 and verify.txt at 18:57:59. Nothing but Markdown changed after that run. The reviewer drew a wireframe of the plan over each view and compared it with the image.
 
 - **top-model.png: OK.** 56,700 wall pixels were expected from the plan and 56,700 rendered, with **0 px different**. Exterior walls are 0.2 m and interior walls 0.1 m. All nine openings below the cut show as gaps, and win_bath (sill 1.4 m) correctly shows none.
@@ -99,3 +101,64 @@ Round 3 summary: **wrong against plan: none.** The uncertain items, none of whic
 
 ## Open items marked "wrong against plan"
 None.
+
+## Appendix: the round 3 reviewer's report, copied unedited
+This is the reviewer's final message, copied from the agent transcript `subagents/agent-ab60b2ca1fb714fa4.jsonl`. The only change is that its `##` headings are demoted to `###`.
+
+I found nothing that is wrong against the plan in any of the 9 images, and no plan element in view is missing. To check, I computed the wall outline from `plan.json` (pixel-exact for the top view) and drew a wireframe of the plan's walls, openings, open door leaves and furniture boxes over each room view, using the poses and fields of view you gave. I made no edits to the project.
+
+#### Per image
+
+**1. top-model.png: OK**
+- I built the expected wall shape from the plan: each wall's rectangle at its plan thickness, with a gap wherever sill < 1.2 < head. It matches the render exactly: 56,700 black pixels expected, 56,700 rendered, 0 pixels different.
+- Every exterior wall is 0.2 m and every interior wall is 0.1 m, at the plan position, with square corners and T-junctions.
+- Gaps appear for `door_front`, `open_hall_living`, `door_bath`, `door_bed`, `win_living_west`, `win_living_south`, `win_kitchen`, `win_bed_north` and `win_bed_east`. `win_bath` (sill 1.4) correctly shows no gap. The edges match the plan, e.g. kitchen window 3.5–4.9 and front door 6.45–7.35.
+- No door leaves appear in the cut. That fits a render of walls only.
+
+**2. room-living-desktop: OK**
+- The walls and three windows match: west glazing, kitchen window (sill 1.05 to head 2.1), and the opening to the hall with its lintel.
+- These items match their boxes and facing: plant, armchair (faces south), counter and fridge (face south), dining table, chairs 1–2 (face south) and 3–4 (face north), sofa (faces west, back on the east), coffee table and rug.
+- The bathroom door leaf can be seen through the hall opening, in the right place.
+- Accessories: orange cushion on the sofa; vase and book on the coffee table; bowl on the dining table; sink, hob, jar and box on the counter.
+
+**3. room-hall-desktop: OK**
+- The front door leaf is open 90° into the hall at the hinge x = 7.35.
+- The console against the east wall faces west, as planned.
+- The stub of wall below the hall–living opening, the bookcase (faces north) and the sofa match.
+- Accessories: a 0.3 × 0.7 m mirror above the console. Back-projected, it spans plan y 1.47–1.77 and height 0.95–1.65, which matches the console code's mirror accessory. Also a dish on the console.
+- The garden path and hedges outside the door are not in the plan (see uncertain items).
+
+**4. room-bath-desktop: OK**
+- The window's sill and head (1.4 / 2.1) match.
+- The bathtub (faces north) and toilet (cistern on the east, faces west) match. The far inner corner and the bathtub corners land within a few pixels of the plan.
+- Accessory: a bath tap. The vanity and the bathroom door are behind the camera.
+
+**5. room-bedroom-desktop: OK**
+- The north and east windows match.
+- The bed (headboard on the east, faces west) and both bedside tables (face west) match. The dresser against the north wall faces south.
+- The open bedroom door leaf on the right is in place. Its free edge measures at y ≈ 4.00 against 4.05 for a full-width leaf, because the code makes the leaf 0.754 m wide inside 2 cm linings. That is within the 0.8 m opening.
+- Accessories: lamps on the bedside tables; pot plant and picture frame on the dresser. The wardrobe is outside the field of view.
+
+**6. room-living-phone: OK**
+- The counter, fridge, kitchen window, dining set, sofa, coffee table and rug all line up with their boxes.
+
+**7. room-hall-phone: OK**
+- The front door leaf (open 90°), console, mirror accessory and the door jamb on the right all match.
+
+**8. room-bath-phone: OK**
+- Only the bathtub and the south wall are in view, and both match. The toilet is about 50° off-axis and outside the 38° horizontal field of view, so its absence is correct.
+
+**9. room-bedroom-phone: OK**
+- The windows and the corner between them, the dresser, the north bedside table, the bed and the bedroom door leaf all match.
+- The wardrobe falls outside the field of view, which is correct.
+
+#### Wrong against plan
+None.
+
+#### Uncertain items
+- **Outdoor scenery** (trees, lawn, hedges, a paved path at the front door) is large and not in the plan. It is outside the flat and only seen through windows and the door, so I did not count it as wrong.
+- **Hall mirror**: about 0.3 × 0.7 m, mounted on the wall above the console. It is coded as a console accessory, so I treated it as decoration, but it hangs on the wall rather than sitting on the furniture.
+- **Door leaves** are 0.754 m wide rather than the full 0.8 m opening, because of the 2 cm linings. The plan does not specify leaf width, so this is a modelling choice rather than a deviation.
+- **Overlay accuracy**: my overlays used plain boxes and a rough hiding test, so the alignment checks are good to about 1–2 cm, not pixel-exact. Furniture shapes inside their boxes (rounded corners, legs) were checked only by eye.
+
+The scripts and overlays are in `/private/tmp/claude-501/rv3/`. The ones to open are `ov2-<view>.png` (wireframe drawn over each view) and `ph-<room>.png` (each phone view next to its overlay).
