@@ -103,7 +103,7 @@ Round 3 summary: **wrong against plan: none.** The uncertain items, none of whic
 None.
 
 ## Appendix: the round 3 reviewer's report, copied unedited
-This is the reviewer's final message, copied from the agent transcript `subagents/agent-ab60b2ca1fb714fa4.jsonl`. The only change is that its `##` headings are demoted to `###`.
+This is the reviewer's final message, copied from the agent transcript `subagents/agent-ab60b2ca1fb714fa4.jsonl`. The only change is that its `##` headings are demoted to `####`.
 
 I found nothing that is wrong against the plan in any of the 9 images, and no plan element in view is missing. To check, I computed the wall outline from `plan.json` (pixel-exact for the top view) and drew a wireframe of the plan's walls, openings, open door leaves and furniture boxes over each room view, using the poses and fields of view you gave. I made no edits to the project.
 
