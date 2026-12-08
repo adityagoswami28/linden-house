@@ -1,9 +1,10 @@
 # Independent review against data/plan.json
 
-Two reviewer agents that did not write the code compared the renders with `data/plan.json`. They projected the plan's walls, openings, door leaves and furniture boxes from the stated poses and compared those wireframes with the images. They made no edits.
+Three reviewer agents, none of which wrote the code, compared the renders with `data/plan.json`. They projected the plan's walls, openings, door leaves and furniture boxes from the stated poses and compared those wireframes with the images. They made no edits.
 
 - **Round 1** covered `top-model.png`, `p0.20-desktop.png` and all eight room views at the round-4 build.
 - **Round 2** covered the four phone room views again after they were recaptured at a 24° downward pitch.
+- **Round 3** (final) covered `top-model.png` and all eight room views from the final build.
 
 ## Round 1: top-down capture, drawn plan, eight room views
 

@@ -12,7 +12,7 @@ Living log for the build described in BRIEF.md. Newest entries at the top of eac
 7. Furniture, light, materials, trim, outside view: done after four look rounds (plaster, wood, tile wainscot, lumpy hedges and trees, haze, area lights in hall and bath, labels drawn above furniture, wide-screen HUD column)
 8. Review rounds and final report: done. REVIEW.md has one line per screenshot. Three independent reviewer rounds (REVIEWER.md), the last on the final build, found nothing wrong against the plan. README.md and REPORT.md are written.
 
-`npm run verify`: all 9 rows PASS as of the step 7 round-4 commit (1671e1a).
+`npm run verify`: all 9 rows PASS, exit 0, on the final build (run 2026-12-07T23:57:59Z; table in REPORT.md and artifacts/verify.txt).
 
 ## Assumptions
 - No `input/` folder exists, so I designed the flat myself (see data/plan.json meta). Every dimension is the designer's own; rooms carry `expect` values marked "printed" because they are the numbers printed on the drawing.
@@ -36,4 +36,5 @@ Living log for the build described in BRIEF.md. Newest entries at the top of eac
 
 ## Failing / open
 - No failing verify rows.
-- Open look defects are in REVIEW.md. The worst are: the rail contrast over bright interiors (fixed in CSS after the last capture: a soft dark backing) and the thin phone bath view (the phone room views now look 24° down, not 14°).
+- Fixed after review and confirmed in the final capture: the rail and readout have a soft dark backing over bright interiors, and the phone room views look 24° down, not 14°.
+- Remaining look defects are listed worst-first in REPORT.md. None is wrong against the plan.
