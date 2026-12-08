@@ -10,7 +10,7 @@ Living log for the build described in BRIEF.md. Newest entries at the top of eac
 5. Pen drawing, ink look, ink-to-material reveal — done, first look; polish in step 7
 6. Walking, collision, handoff, phone controls, walk-test row — done (walk-test row passes through every door)
 7. Furniture, light, materials, trim, outside view: done after four look rounds (plaster, wood, tile wainscot, lumpy hedges and trees, haze, area lights in hall and bath, labels drawn above furniture, wide-screen HUD column)
-8. Review rounds and final report: done. REVIEW.md has one line per screenshot. Two independent reviewer rounds (REVIEWER.md) found nothing wrong against the plan. README.md and REPORT.md are written.
+8. Review rounds and final report: done. REVIEW.md has one line per screenshot. Three independent reviewer rounds (REVIEWER.md), the last on the final build, found nothing wrong against the plan. README.md and REPORT.md are written.
 
 `npm run verify`: all 9 rows PASS as of the step 7 round-4 commit (1671e1a).
 

@@ -32,7 +32,7 @@ npm run verify — 2026-12-07T23:57:59Z — 97 s
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
  ALL 9 ROWS PASS
 ```
-Two independent reviewer rounds (REVIEWER.md) found **no item wrong against the plan**. REVIEW.md has one line per screenshot.
+Three independent reviewer rounds (REVIEWER.md) found **no item wrong against the plan**. Round 3 checked the top-down capture and all eight room views from this final build. REVIEW.md has one line per screenshot.
 
 ## Assumptions
 - **The flat.** There was no `input/` plan, so I designed the flat: a one-bedroom garden flat, 10.2 × 7.2 m outside, 65.29 m² net.
