@@ -139,3 +139,20 @@ and movement (breeze, light, reflections, things interacting).
   house and garden (worst frame 1.90 M). This is a scope change the user asked for, recorded here; no other
   limit changed.
 - `npm run verify`: all 9 rows PASS (2026-12-08, 267 draw calls, 1.90 M triangles).
+
+## Next: readable landing plan and progressive loading (planned, not started)
+Restore point before this work: tag `checkpoint/pre-landing-plan` (commit 4fa0e97).
+- Landing view: show the whole floor plan, finished, on arrival instead of drawing it in during the
+  first scroll. It should read like a real drawing: solid walls of even weight, dimension strings, room
+  names and areas, clean door, window and fixture symbols.
+- Trees must not cover or shadow the plan in the top-down view (worst at the bottom-right corner, where the
+  pool outline and the boundary break into dashes).
+- Loading: today `boot()` waits for every asset (~99 MB textures, ~34 MB models, ~24 MB golden sky) and every
+  shader before the first frame. Plan: draw the landing plan as SVG from plan.json so it appears at once,
+  then load in stages that follow the story (shell and ink, then textures and sky, then furniture and other
+  moods while idle), holding the scroll at a chapter boundary if a visitor outruns the downloads, so nothing
+  is ever shown at reduced quality. Also try KTX2 textures, meshopt geometry and an UltraHDR sky, keeping
+  only the conversions the pixel diff shows as unchanged.
+- Open questions for Aditya: after the plan is already complete, what does the scroll show before "standing
+  up"; and in plan view, should trees be hidden, drawn as outlined canopy symbols, or kept but drawn below the
+  linework?
