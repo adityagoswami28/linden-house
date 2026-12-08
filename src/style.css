@@ -106,3 +106,14 @@ body.walking #chapters { display: none; }
   .ch .body { font-size: .85rem; }
 }
 body.walking #intro, body.walking #rail, body.walking #hint, body.walking #readout { display: none; }
+
+/* ---- light moods */
+#moods { position: fixed; right: clamp(16px, 3vw, 40px); top: clamp(16px, 4vh, 36px); display: flex; padding: 4px; border-radius: 999px; background: rgba(20,19,17,.36); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); opacity: 0; visibility: hidden; transform: translateY(-8px); transition: opacity .5s, transform .5s, visibility .5s; z-index: 5; }
+body.dark-ui #moods, body.walking #moods { opacity: 1; visibility: visible; transform: none; }
+body.hud-off #moods { display: none; }
+#moods button { position: relative; z-index: 1; border: 0; background: none; color: rgba(255,255,255,.78); font: 600 .72rem/1 var(--sans); letter-spacing: .08em; padding: 10px 14px; border-radius: 999px; cursor: pointer; transition: color .3s; }
+#moods button[aria-pressed="true"] { color: var(--ink); }
+#moods button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#moods .pill { position: absolute; left: 0; top: 4px; bottom: 4px; width: 0; border-radius: 999px; background: rgba(255,255,255,.92); }
+body.touch #moods { top: auto; bottom: 168px; right: 16px; }
+@media (max-width: 700px) { #moods button { padding: 9px 10px; font-size: .66rem; } }

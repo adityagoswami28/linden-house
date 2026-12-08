@@ -47,6 +47,14 @@ export interface BuiltScene {
   topMaterial: THREE.ShaderMaterial;
   /** furniture part bounding data for the built-scene check */
   furnitureParts: { id: string; accessory: boolean; positions: Float32Array }[];
+  /** the lights a sky mood turns up and down, each with its base intensity */
+  lights: {
+    hemi: THREE.HemisphereLight;
+    windows: { light: THREE.RectAreaLight; base: number }[];
+    lamps: { light: THREE.PointLight; base: number }[];
+    panels: { light: THREE.RectAreaLight; base: number }[];
+    shade: THREE.MeshStandardMaterial;
+  };
 }
 
 // ---------------------------------------------------------------- union boundary of polygons
@@ -695,6 +703,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight('#d6e4f2', '#a08a6c', 0.25);
   scene.add(hemi);
+  const lights: BuiltScene['lights'] = { hemi, windows: [], lamps: [], panels: [], shade: M.furniture.shade };
   // soft sky light through each window (no shadows), plus two lamps
   for (const o of d.openings) {
     if (o.spec.type !== 'window') continue;
@@ -708,12 +717,29 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     const look = add(c, inN);
     ra.lookAt(...planToWorld(look[0], look[1], (o.spec.sill + o.spec.head) / 2));
     scene.add(ra);
+    lights.windows.push({ light: ra, base: ra.intensity });
   }
   const lampF = d.furniture.find((f) => f.spec.type === 'floor_lamp');
   if (lampF) {
     const pl = new THREE.PointLight('#ffc98a', 1.6, 6, 2);
     pl.position.set(...planToWorld(lampF.spec.at[0], lampF.spec.at[1], lampF.spec.size[2] - 0.2));
     scene.add(pl);
+    lights.lamps.push({ light: pl, base: pl.intensity });
+  }
+  // bedside lamps (under their shades: furniture.ts bedside, shade centre at local (0.06, 0.04), h + 0.33)
+  for (const f of d.furniture.filter((q) => q.spec.type === 'bedside')) {
+    const c = add(f.spec.at, rotate([0.06, 0.04], f.angle));
+    const bl = new THREE.PointLight('#ffc27a', 0.9, 4.5, 2);
+    bl.position.set(...planToWorld(c[0], c[1], f.spec.size[2] + 0.33));
+    scene.add(bl);
+    lights.lamps.push({ light: bl, base: bl.intensity });
+  }
+  // the pendant over the dining table (models.ts hangs its globe about 0.75 m below the ceiling)
+  for (const f of d.furniture.filter((q) => q.spec.type === 'table')) {
+    const pd = new THREE.PointLight('#ffcf8f', 2.2, 6, 2);
+    pd.position.set(...planToWorld(f.spec.at[0], f.spec.at[1], H - 0.8));
+    scene.add(pd);
+    lights.lamps.push({ light: pd, base: pd.intensity });
   }
   // ceiling panels in the two rooms with little daylight
   for (const [id, power] of [['hall', 2.4], ['bath', 2.6]] as const) {
@@ -723,6 +749,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     hl.position.set(...planToWorld(c[0], c[1], H - 0.01));
     hl.lookAt(...planToWorld(c[0], c[1], 0));
     scene.add(hl);
+    lights.panels.push({ light: hl, base: hl.intensity });
   }
 
   // ---- line objects
@@ -760,7 +787,7 @@ gl_FragColor = gl_FrontFacing ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0); }`,
   return {
     scene, cutPlane, wallMeshes, furnitureGroups, frontDoor: frontDoor!, sun,
     lines: { plan: planObj, pencil: pencilObj, edges: edgeObj, materials: [lineMat, pencilMat, edgeMat] },
-    labels: labelMesh, sky, outdoor, ceilings, sheet, core, topMaterial, furnitureParts,
+    labels: labelMesh, sky, outdoor, ceilings, sheet, core, topMaterial, furnitureParts, lights,
   };
 }
 

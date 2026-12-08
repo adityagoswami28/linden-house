@@ -25,21 +25,26 @@ export function placeSun(sun: THREE.DirectionalLight, headingDeg: number, elevat
   sun.target.updateMatrixWorld();
 }
 
-export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene, m: Mood) {
-  const [env, skyTex] = await Promise.all([hdri(m.id, '2k'), hdri(m.id, '4k')]);
+/** load a mood's skies, wait for `ready` (e.g. a fade to black), then switch everything over */
+export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene, m: Mood, ready?: Promise<unknown>) {
+  const [env, skyTex] = await Promise.all([hdri(m.id, '2k'), m.skyRes === '2k' ? null : hdri(m.id, m.skyRes)]);
+  await ready;
   const theta = moodRotation(m);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const prev = built.scene.environment;
   built.scene.environment = pmrem.fromEquirectangular(env).texture;
   pmrem.dispose();
-  env.dispose();
   prev?.dispose();
   built.scene.environmentIntensity = m.envIntensity;
   built.scene.environmentRotation.set(0, theta, 0);
 
-  skyTex.wrapS = THREE.RepeatWrapping;
   const su = (built.sky.material as THREE.ShaderMaterial).uniforms;
-  su.uSkyMap.value = skyTex;
+  const prevSky = su.uSkyMap.value as THREE.Texture | null;
+  let sky: THREE.Texture;
+  if (skyTex) { sky = skyTex; env.dispose(); } else { sky = env; } // a 2k sky reuses the lighting file
+  sky.wrapS = THREE.RepeatWrapping; sky.needsUpdate = true;
+  su.uSkyMap.value = sky;
+  if (prevSky && prevSky !== sky) prevSky.dispose();
   // same matrix three.js builds for envMapRotation
   su.uSkyRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, theta, 0))).transpose();
   su.uSkyExposure.value = m.skyExposure;
@@ -48,5 +53,16 @@ export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene
   built.sun.color.set(m.sunColor);
   built.sun.intensity = m.sunIntensity;
   inkUniforms.uExposure.value = m.exposure;
+  const L = built.lights;
+  L.hemi.intensity = m.hemi;
+  for (const w of L.windows) { w.light.intensity = w.base * m.windows; w.light.color.set(m.windowColor); }
+  for (const l of L.lamps) l.light.intensity = l.base * m.lamps;
+  for (const p of L.panels) p.light.intensity = p.base * Math.max(0.6, Math.min(1.4, m.lamps));
+  L.shade.emissiveIntensity = 0.25 + 0.9 * m.lamps;
+  // the pendant's glass and bulb glow with the lamps
+  built.scene.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (mat && /ceiling_globe|ceiling_lamp_01_glass/.test(mat.name)) { mat.emissive.set('#ffd59a'); mat.emissiveIntensity = 1.8 * m.lamps; }
+  });
   renderer.shadowMap.needsUpdate = true;
 }

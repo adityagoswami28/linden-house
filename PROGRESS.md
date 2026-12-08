@@ -87,3 +87,17 @@ models, C GSAP + Lenis scroll direction and room chapters, D light moods.
   now hidden while walking), and on phones the "Walk inside" button covered the last chapter's text (phone
   chapters sit higher).
 - `npm run verify`: all 9 rows PASS.
+
+## Realism pass: phase D, light moods and sunbeams
+- Three moods: golden hour (default), midday and night. Buttons top right appear once the model is in colour
+  and while walking; `M` cycles them while walking. A switch dips the exposure to black with GSAP, loads the
+  new sky behind it, swaps everything and opens up again.
+- Each mood sets the sun (heading, elevation, colour, strength), the HDRI and its rotation, image-light and sky
+  levels, the window lights, the lamps and the beams. Night measured first: Poly Haven normalises its night
+  HDRIs (this one's median is brighter than the golden sky's), so night scales the image light to 3.5 %.
+- Lamps are real lights now: floor lamp, both bedside lamps and the pendant over the table, with glowing
+  shades; their levels come from the mood.
+- Sunbeams: for each window the sun shines through, soft additive slices run from the opening along the light
+  to the floor, clipped to the room and the section cut, with drifting dust. Built from the plan and the sun,
+  rebuilt on a mood change. While they are visible the frame keeps rendering so the dust moves.
+- `npm run verify`: all 9 rows PASS (192 draw calls, 1.13 M triangles).

@@ -104,8 +104,11 @@ export function gltfModel(id: string, res: '1k' | '2k'): Promise<THREE.Group> {
  * shadow-casting sun is set. The sun's height is artistic: low enough to throw long shafts through the
  * windows, high enough to clear the garden hedge. */
 export interface Mood {
+  label: string;
   id: string;
-  /** equirect u of the HDRI's sun (three.js equirect convention) */
+  /** resolution of the visible sky (lighting always uses 2k) */
+  skyRes: '2k' | '4k';
+  /** equirect u of the HDRI's sun (or moon), three.js equirect convention */
   sunU: number;
   /** where we want the sun, as a plan compass heading in degrees (0 = east, 90 = north) */
   heading: number;
@@ -115,9 +118,17 @@ export interface Mood {
   envIntensity: number;
   skyExposure: number;
   exposure: number;
+  /** multipliers on the built light levels */
+  windows: number;
+  windowColor: string;
+  lamps: number;
+  hemi: number;
+  /** strength of the visible sunbeams and dust */
+  shafts: number;
 }
 
 export const MOODS: Record<string, Mood> = {
-  golden: { id: 'table_mountain_2_puresky', sunU: 0.6384, heading: 200, elevation: 26, sunColor: '#ffc78f', sunIntensity: 3.6, envIntensity: 0.7, skyExposure: 1.0, exposure: 0.78 },
-  day: { id: 'kloofendal_48d_partly_cloudy_puresky', sunU: 0.5950, heading: 205, elevation: 38, sunColor: '#fff1de', sunIntensity: 4.2, envIntensity: 0.75, skyExposure: 1.0, exposure: 0.95 },
+  golden: { label: 'Golden hour', id: 'table_mountain_2_puresky', skyRes: '4k', sunU: 0.6384, heading: 200, elevation: 26, sunColor: '#ffc78f', sunIntensity: 3.6, envIntensity: 0.7, skyExposure: 1.0, exposure: 0.78, windows: 1, windowColor: '#fff1dc', lamps: 0.35, hemi: 0.25, shafts: 0.03 },
+  day: { label: 'Midday', id: 'kloofendal_48d_partly_cloudy_puresky', skyRes: '4k', sunU: 0.5950, heading: 205, elevation: 48, sunColor: '#fff4e6', sunIntensity: 3.4, envIntensity: 0.8, skyExposure: 1.0, exposure: 0.72, windows: 1.4, windowColor: '#f4f7ff', lamps: 0, hemi: 0.3, shafts: 0.016 },
+  night: { label: 'Night', id: 'qwantani_night_puresky', skyRes: '2k', sunU: 0.7830, heading: 160, elevation: 38, sunColor: '#9fb6ff', sunIntensity: 0.22, envIntensity: 0.035, skyExposure: 0.05, exposure: 1.0, windows: 0.05, windowColor: '#9fb6ff', lamps: 1.6, hemi: 0.04, shafts: 0 },
 };

@@ -3,7 +3,9 @@ import { allLoaded, MOODS, onProgress, setAnisotropy } from './scene/assets';
 import { applyMood } from './scene/mood';
 import { makePost } from './scene/post';
 import { loadModels } from './scene/models';
+import { makeShafts } from './scene/shafts';
 import Lenis from 'lenis';
+import gsap from 'gsap';
 import 'lenis/dist/lenis.css';
 import { makeStory } from './ui/story';
 import planJson from '../data/plan.json';
@@ -61,15 +63,18 @@ const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, Math.min(inner
 }
 const models = topView ? new Map() : await loadModels();
 const built = buildScene(d, models);
+const shafts = makeShafts(d);
+built.scene.add(shafts.group);
 const { scene } = built;
 
 const camera = new THREE.PerspectiveCamera(2, innerWidth / innerHeight, 1, 1000);
 camera.rotation.order = 'YXZ';
 const post = makePost(renderer, scene, camera, built.cutPlane);
-const mood = { ...(MOODS[params.get('mood') ?? 'golden'] ?? MOODS.golden) };
+let moodKey = params.get('mood') && MOODS[params.get('mood')!] ? params.get('mood')! : 'golden';
+let mood = { ...MOODS[moodKey] };
 if (params.has('noshadow')) built.sun.castShadow = false;
 if (params.has('sun')) { const [h, e] = params.get('sun')!.split(',').map(Number); mood.heading = h; mood.elevation = e; } // ?sun=heading,elevation (debug)
-const moodReady = topView ? Promise.resolve() : applyMood(renderer, built, mood);
+const moodReady = topView ? Promise.resolve() : applyMood(renderer, built, mood).then(() => shafts.rebuild(mood.heading, mood.elevation));
 
 // ---------------------------------------------------------------- the rig (pure function of p)
 const front = d.openings.find((o) => o.spec.entrance)!;
@@ -137,6 +142,7 @@ function applyBeats(p: number, camH: number) {
 }
 
 const INDOOR_GAIN = 2.1;
+const moodFade = { v: 1 };
 let lastRender = 0;
 function render() {
   camera.updateMatrixWorld();
@@ -151,7 +157,12 @@ function render() {
   const [px, py] = worldToPlan(camera.position.x, camera.position.y, camera.position.z);
   const depth = Math.min(px - d.bounds.minX, d.bounds.maxX - px, py - d.bounds.minY, d.bounds.maxY - py);
   const inside = ss(-0.3, 0.9, depth) * ss(H + 0.6, H - 0.2, camera.position.y);
-  inkUniforms.uExposure.value = mood.exposure * (1 + (INDOOR_GAIN - 1) * inside);
+  inkUniforms.uExposure.value = mood.exposure * (1 + (INDOOR_GAIN - 1) * inside) * moodFade.v;
+  // sunbeams: only in colour, a little stronger seen from inside, never above the section cut
+  shafts.uniforms.uStrength.value = mood.shafts * inkUniforms.uSky.value * moodFade.v * (0.5 + 0.5 * inside);
+  shafts.uniforms.uTime.value = frozenP !== null ? 12 : performance.now() / 1000;
+  shafts.uniforms.uCut.value = built.cutPlane.constant;
+  shafts.dustUniforms.uPx.value = renderer.getPixelRatio() * innerHeight / 900;
   renderer.info.reset();
   const now = performance.now();
   const dt = lastRender ? Math.min(0.1, (now - lastRender) / 1000) : 0;
@@ -183,6 +194,38 @@ const lenis = frozenP === null && !topView && !walkParam ? new Lenis({ lerp: red
 lenis?.stop();
 function setScroll(y: number) { if (lenis) lenis.scrollTo(y, { immediate: true, force: true }); else scrollTo(0, y); }
 const story = makeStory(d, { reduced });
+
+// ---------------------------------------------------------------- light moods
+const moodButtons = [...document.querySelectorAll<HTMLButtonElement>('#moods button')];
+const moodPill = document.querySelector<HTMLElement>('#moods .pill')!;
+function markMood() {
+  for (const b of moodButtons) b.setAttribute('aria-pressed', String(b.dataset.mood === moodKey));
+  const on = moodButtons.find((b) => b.dataset.mood === moodKey);
+  if (on) gsap.to(moodPill, { x: on.offsetLeft, width: on.offsetWidth, duration: reduced ? 0 : 0.6, ease: 'expo.out' });
+}
+let switching = false;
+async function setMood(key: string) {
+  if (switching || key === moodKey || !MOODS[key]) return;
+  switching = true;
+  moodKey = key; markMood();
+  const next = { ...MOODS[key] };
+  // dip the exposure while the new sky loads, swap, then open up again
+  const dip = gsap.to(moodFade, { v: 0.02, duration: reduced ? 0 : 0.55, ease: 'power2.in', onUpdate: () => { needsRender = true; } });
+  await applyMood(renderer, built, next, dip.then());
+  mood = next;
+  shafts.rebuild(mood.heading, mood.elevation);
+  needsRender = true;
+  await renderer.compileAsync(scene, camera);
+  gsap.to(moodFade, { v: 1, duration: reduced ? 0 : 1.4, ease: 'power2.out', onUpdate: () => { needsRender = true; } });
+  switching = false;
+}
+for (const b of moodButtons) b.addEventListener('click', () => setMood(b.dataset.mood!));
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyM' || mode !== 'walk') return;
+  const keysM = Object.keys(MOODS);
+  setMood(keysM[(keysM.indexOf(moodKey) + 1) % keysM.length]);
+});
+requestAnimationFrame(markMood);
 function readScroll() { target = Math.min(1, Math.max(0, scrollY / scrollMax())); }
 addEventListener('scroll', () => { if (mode === 'scroll' && frozenP === null) readScroll(); }, { passive: true });
 addEventListener('resize', () => resize());
@@ -316,6 +359,7 @@ function frame(ts?: number) {
       p += (target - p) * (1 - Math.exp(-lambda * dt));
       if (Math.abs(target - p) < 1e-5) p = target;
     }
+    if (shafts.uniforms.uStrength.value > 1e-3 && !reduced) needsRender = true; // the dust drifts
     if (p !== lastP || needsRender) {
       update(p);
       updateHUD(p);
@@ -348,7 +392,7 @@ function frame(ts?: number) {
       autoScroll = { t: 0, from: 1 };
     }
   } else if (mode === 'paused') {
-    // nothing moves
+    if (needsRender) { render(); needsRender = false; } // a light change while paused
   }
   if (autoScroll && mode === 'scroll') {
     autoScroll.t = Math.min(1, autoScroll.t + dt / (reduced ? 0.8 : 4.0));

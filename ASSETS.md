@@ -30,7 +30,7 @@ made in code.
 |---|---|---|
 | [table_mountain_2_puresky](https://polyhaven.com/a/table_mountain_2_puresky) | 2k + 4k | "golden" mood: lighting (2k) and visible sky (4k) |
 | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | 2k + 4k | "day" mood (`?mood=day`) |
-| [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky) | 2k | night mood (planned) |
+| [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky) | 2k | "night" mood (lighting and sky) |
 
 ## Models (glTF)
 Furniture models are fitted into their plan.json boxes (per-axis scale to the exact plan size); accessories
