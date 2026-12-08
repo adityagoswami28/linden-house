@@ -70,7 +70,8 @@ export function roomViews(plan: Plan, aspect = 1440 / 900) {
         if (score > best.score) best = { score, pos, heading: h };
       }
     }
-    views.push({ room: r.spec.id, x: best.pos[0], y: best.pos[1], heading: best.heading, pitch: -14 });
+    // a portrait screen is tall: look further down so fixtures, not bare wall, fill the frame
+    views.push({ room: r.spec.id, x: best.pos[0], y: best.pos[1], heading: best.heading, pitch: aspect < 1 ? -24 : -14 });
   }
   return views;
 }

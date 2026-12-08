@@ -32,6 +32,10 @@ body.hud-off #hud, body.hud-off #walkUI, body.hud-off #loader { display: none !i
 #rail .bar b { position: absolute; left: 0; top: 0; width: 100%; background: var(--ink); border-radius: 2px; }
 body.dark-ui #rail li, body.dark-ui #readout { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
 body.dark-ui #rail .bar { background: rgba(255,255,255,.3); }
+/* over a bright interior white text alone washes out: give the rail and readout a soft dark backing */
+body.dark-ui #rail, body.dark-ui #readout { background: rgba(24,23,20,.42); padding: 10px 14px; border-radius: 10px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+body.dark-ui #rail li { opacity: .72; }
+body.dark-ui #rail li.on { opacity: 1; }
 body.dark-ui #rail .bar b { background: #fff; }
 #readout { position: absolute; left: clamp(16px, 4vw, 56px); bottom: 24px; font: 500 .68rem/1.5 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 #walkBtn { pointer-events: auto; position: absolute; left: 50%; bottom: clamp(28px, 8vh, 72px); transform: translate(-50%, 12px); opacity: 0; visibility: hidden; transition: opacity .35s, transform .35s, visibility .35s; border: 0; border-radius: 999px; padding: 15px 30px; font: 600 .95rem var(--sans); letter-spacing: .04em; color: #fff; background: var(--ink); box-shadow: 0 10px 30px rgba(0,0,0,.25); cursor: pointer; }
