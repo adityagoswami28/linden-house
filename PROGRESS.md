@@ -4,7 +4,7 @@ Living log for the build described in BRIEF.md. Newest entries at the top of eac
 
 ## Status by step of the brief
 1. Setup, debug hooks, capture, verify table — done
-2. plan.json, derive(), plan-data / openings / furniture rows — done (pure checks pass; mutation test catches 9/9 seeded errors)
+2. plan.json, derive(), plan-data / openings / furniture rows — done (pure checks pass; the mutation test caught 9/9 seeded errors when written; the script was removed in phase H)
 3. Plan SVG, wall shell, built-walls and plan-vs-model rows — done (worst wall deviation 0.000 mm; top render vs SVG 0.017 %)
 4. Long-lens camera, scroll timeline, continuity row — done (story-time warp, see below)
 5. Pen drawing, ink look, ink-to-material reveal — done, first look; polish in step 7
@@ -169,3 +169,31 @@ losing any visual quality. This replaces step 2 of BRIEF.md ("the pen") by the u
   against itself (moving dust specks); textured surfaces are identical.
 - Not done: KTX2 / meshopt / UltraHDR compression. No encoder (toktx, basisu, gltfpack, gltf-transform) is
   installed; adding one is a new dependency, and every conversion would need the pixel diff above.
+
+## Phase H: code reduction (2026-12-08)
+Asked for by Aditya: cut the code by about half without losing anything the site does or how it looks.
+Result: 6,670 -> 5,139 lines (-23 %), 5,810 -> 4,337 lines of code without blanks and comments (-25 %),
+312 KB -> 249 KB of code without comments (-20 %), measured over `src/`, `scripts/`, `index.html` and
+`vite.config.ts` against commit 03b3242. Half was not reachable without removing features or the checks;
+nothing was joined onto longer lines or stripped of comments to move the number.
+- Removed: the retired pen-drawing system (per-stroke times, phases, the `aPen`/`aAxis` attributes, timed
+  line building), unused geometry helpers and material options, the `?nan`, `?post`, `?noshadow` and `?sun`
+  debug switches and debug hooks nothing calls, and three ad hoc scripts (`smoke.ts`, `plancheck.ts`,
+  `mutation-test.ts`; the last already failed one of its own mutations at 03b3242).
+- Reused: one `LineSet` and two line materials for every ink line; one `prism`/`merge`/`mesh` path for all
+  built geometry; one `canvasTexture` for the drawn textures; one accumulator for leaf cards, grass and
+  curtains; one `box()` helper for door and window joinery; one clock (`inkUniforms.uTime`) for wind, water,
+  clouds, dust and grain; furniture builders written against a small shared `Builder`.
+- Fewer objects: each floor material, the ceiling, the ground, all sunbeam slices and all dust are one
+  mesh each. A live frame at p = 0.3 draws 220 calls (272 before); the bundle is 28 KB smaller.
+- Kept as they were: every check and limit in `scripts/verify.ts`, `data/plan.json`, the plan arithmetic
+  (derive() output is identical to 03b3242, compared value by value), `make-plan.py` (regenerates plan.json
+  byte for byte) and `fetch-assets.mjs`.
+- Checked: `npm run verify` all 9 rows PASS (rows 1 to 8 print the same figures as before). With the page
+  clock pinned, old and new captures differ by 0.01 to 0.15 % of pixels in all 14 room views and the scroll
+  frames, the same as the old build against itself (ambient-occlusion noise differs per load). Frozen `?p=`
+  captures also differ in film grain alone (it now runs on the shared, frozen clock). A scripted pass on both
+  builds (real scrolling, the three moods, walking, pause, back to the plan; desktop and touch) gives the same
+  camera positions and modes.
+- Behaviour that changed: with reduced motion or `?t=`, the dust in the sunbeams now stands still like the
+  wind and water do (it used to keep drifting).

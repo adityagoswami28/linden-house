@@ -431,7 +431,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
     if (k === 'glass') { m.userData.noAO = true; m.renderOrder = 2; } // see-through: no AO, no sun shadow
     scene.add(m);
   }
-  scene.add(...mergeByMaterial(modelParts));
+  for (const m of mergeByMaterial(modelParts)) scene.add(m); // none in ?view=top, which loads no models
 
   // ---- outdoor: ground (with the pool cut out), paths, terrace, deck, pool, hedges; trees and grass in life.ts
   const pool = [bm.minX + 2.1, bm.maxY + 2.25, bm.minX + 11.1, bm.maxY + 4.85]; // x0, y0, x1, y1

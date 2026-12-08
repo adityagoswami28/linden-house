@@ -18,7 +18,7 @@ Debug URLs:
 
 ## Final verify table (exit code 0)
 ```
-npm run verify — 2026-12-08T03:46:15Z — 472 s
+npm run verify — 2026-12-08T19:00:11Z — 472 s
  Row           │ Res. │ Detail
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
  Plan data     │ PASS │ 23 walls, 7 rooms; areas tile 149.76 m²; sizes match print; 5 chains add up
@@ -26,13 +26,17 @@ npm run verify — 2026-12-08T03:46:15Z — 472 s
  Furniture     │ PASS │ 38 pieces inside rooms, off walls, clear of 6 door swings and each other; 0.7 m paths to all
  Built walls   │ PASS │ 23 wall meshes match plan outlines (worst 0.000 mm); scene 14.600 × 10.600 m = plan; 38 furniture pieces match size (worst 0.000 mm)
  Plan vs model │ PASS │ 0.014% of 1560×1160 px differ (limit 0.5%); wall ink 4.74% model vs 4.74% SVG at 100 px/m
- Screenshots   │ PASS │ 39 captures saved and non-blank (min contrast σ 13.8)
- Continuity    │ PASS │ 200 steps × 2 sizes, no jumps; desktop: max turn 2.01°, lens 1.16°, screen 3.2%; phone: max turn 2.06°, lens 0.78°, screen 2.2%; never inside a wall
+ Screenshots   │ PASS │ 39 captures saved and non-blank (min contrast σ 35.2)
+ Continuity    │ PASS │ 200 steps × 2 sizes, no jumps; desktop: max turn 2.01°, lens 1.17°, screen 3.1%; phone: max turn 2.05°, lens 0.79°, screen 2.2%; never inside a wall
  Walk test     │ PASS │ 83.8 m from the front door through open_hall_living, door_bed2, door_bed3, door_bath, door_master, door_ensuite into hall, living, bed2, bed3, bath, master, ensuite and back; closest approach 32.1 cm; 7 wall pushes held ≥ 25 cm; slides along walls
- Health        │ PASS │ 0 console errors; tsc and vite build pass; max 265 draw calls / 1,879,013 triangles (budget 300 / 2,500,000); Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version
+ Health        │ PASS │ 0 console errors; tsc and vite build pass; max 220 draw calls / 2,189,959 triangles (budget 300 / 2,500,000); Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
  ALL 9 ROWS PASS
 ```
+The triangle figure is higher than in earlier tables (1,879,013) only because of where it is sampled: a frozen
+capture now draws one frame, the one that also fills the sun's shadow map, where it used to draw a second
+frame without the shadow pass. Like for like (a live frame at p = 0.3, shadow pass included) the build before
+the code reduction drew 272 calls / 2,200,699 triangles and this one draws 220 / 2,189,959.
 
 ## Assumptions
 - **The flat.** There was no `input/` plan, so I designed the flat: a three-bedroom garden house, 14.6 × 10.6 m outside, 149.76 m² net (was a one-bedroom flat until phase E).
