@@ -17,6 +17,8 @@ import { applyMood, placeholderEnvironment } from './scene/mood';
 import { makePost } from './scene/post';
 import { makeShafts } from './scene/shafts';
 import { makeStory } from './ui/story';
+import { fallbackShown, showFallback } from './ui/fallback';
+import { fpsMeter } from './ui/fps';
 import { beats, clamp01, COLOUR_FROM, makeRig, ss, T, walkFov, type CameraPose } from './rig';
 import { WalkController, WALK } from './walk/controller';
 
@@ -43,7 +45,17 @@ const H = d.wallHeight, EYE = plan.meta.eyeHeight;
 
 // ---------------------------------------------------------------- renderer
 const canvas = $<HTMLCanvasElement>('#c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+function makeRenderer() {
+  if (params.get('fallback') === '1') return null; // shows the fallback anywhere, for checks
+  try { return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return null; }
+}
+const made = makeRenderer();
+if (!made) {
+  // no WebGL2: the film instead (ui/fallback.ts), and nothing below runs
+  showFallback();
+  await new Promise(() => {});
+}
+const renderer = made!;
 renderer.localClippingEnabled = true;
 // tone mapping and sRGB encoding happen inside every material (ink.ts), so the canvas and the post
 // chain's render targets hold the same display colours
@@ -55,12 +67,17 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.setClearColor(PAPER_CSS, 1);
 // images keep no CPU copy after upload (assets.ts freeAfterUpload), so a restored context cannot rebuild them:
-// reload instead, at most once per session so a device short of memory never loops
-canvas.addEventListener('webglcontextrestored', () => {
-  let again = false;
-  try { again = sessionStorage.getItem('gl-restore-reload') === '1'; sessionStorage.setItem('gl-restore-reload', '1'); } catch { /* storage blocked */ }
-  if (again) console.error('WebGL context restored twice; textures cannot be re-uploaded'); else location.reload();
-});
+// reload instead, at most once per session so a device short of memory never loops. After that (or with
+// storage blocked, where a reload could loop) the film takes over (ui/fallback.ts).
+const RELOADED = 'gl-restore-reload';
+const reloaded = () => { try { return sessionStorage.getItem(RELOADED) === '1'; } catch { return true; } };
+function recover() {
+  if (!reloaded()) try { sessionStorage.setItem(RELOADED, '1'); location.reload(); return; } catch { /* cannot mark it: no reload */ }
+  showFallback(() => { try { sessionStorage.removeItem(RELOADED); } catch { /* blocked */ } location.reload(); });
+}
+canvas.addEventListener('webglcontextrestored', recover);
+// a context that does not come back (some phones never restore it) is treated the same, a moment later
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => { if (renderer.getContext().isContextLost()) recover(); }, reloaded() ? 0 : 3000));
 const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, Math.min(innerWidth, innerHeight) < 700 ? 1.5 : 1.75);
 
 // the models' geometry is needed to build the scene (their maps are not), so the loader shows its progress
@@ -359,6 +376,7 @@ function show(v: number) {
 const timer = new THREE.Timer();
 timer.connect(document);
 function frame(ts?: number) {
+  if (fallbackShown()) return; // the film is up: stop drawing
   timer.update(ts);
   const dt = Math.min(0.05, timer.getDelta());
   lenis?.raf(ts ?? performance.now());
@@ -516,3 +534,4 @@ async function boot() {
   }
 }
 boot().then(resolveReady, (e) => console.error(e));
+if (params.get('fps') === '1') fpsMeter(renderer);

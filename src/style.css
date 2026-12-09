@@ -17,9 +17,9 @@ body.walking #c { touch-action: none; }
 #hud { position: fixed; inset: 0; pointer-events: none; }
 body.hud-off #hud, body.hud-off #walkUI, body.hud-off #loader { display: none !important; }
 #intro { position: absolute; left: clamp(16px, 4vw, 56px); top: clamp(16px, 5vh, 52px); max-width: 30rem; transition: opacity .4s; }
-#intro .kicker { margin: 0 0 .5rem; font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--ink-soft); }
-#intro h1 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(1.7rem, 3.6vw, 2.8rem); line-height: 1.05; letter-spacing: -.01em; }
-#intro .lede { margin: .7rem 0 0; font-size: .95rem; line-height: 1.45; color: var(--ink-soft); max-width: 24rem; }
+#intro .kicker, #fallback .kicker { margin: 0 0 .5rem; font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--ink-soft); }
+#intro h1, #fallback h1 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(1.7rem, 3.6vw, 2.8rem); line-height: 1.05; letter-spacing: -.01em; }
+#intro .lede, #fallback .lede { margin: .7rem 0 0; font-size: .95rem; line-height: 1.45; color: var(--ink-soft); max-width: 24rem; }
 #hint { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: .7rem; letter-spacing: .25em; text-transform: uppercase; color: var(--ink-soft); transition: opacity .4s; }
 /* the colour gate (main.ts): shown when the visitor reaches the end of what has loaded */
 #gate { position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 6px); display: grid; gap: 10px; justify-items: center; font-size: .7rem; letter-spacing: .25em; text-transform: uppercase; color: var(--ink-soft); opacity: 0; visibility: hidden; transition: opacity .4s, transform .4s, visibility .4s; }
@@ -117,3 +117,10 @@ body.touch #moods { top: auto; bottom: 168px; right: 16px; }
   .ch .body { font-size: .85rem; }
   #moods button { padding: 9px 10px; font-size: .66rem; }
 }
+
+/* ---- the film for a device that cannot draw the model (src/ui/fallback.ts) */
+body.fallback > :not(#fallback) { display: none !important; }
+#fallback { position: fixed; inset: 0; z-index: 30; overflow: auto; background: var(--paper); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 18px; justify-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+#fallback header { justify-self: stretch; max-width: 40rem; }
+#fallback video { width: 100%; height: 100%; min-height: 50vh; object-fit: contain; background: var(--paper); }
+#fallback button { border: 0; border-radius: 999px; padding: 12px 22px; font: 600 .9rem var(--sans); color: #fff; background: var(--ink); cursor: pointer; }

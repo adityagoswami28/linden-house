@@ -8,6 +8,8 @@ A single static page. It opens on the finished ink floor plan of a three-bedroom
 
 Loading is staged. The plan needs only geometry (~10 MB with the page), so it is on screen in a few seconds; the images (~155 MB of surface sets, model maps and skies) stream in behind it and are uploaded in idle time. Until they are all in, the page ends just before the drawing turns to colour, with a small progress bar there, so no surface is ever shown without its texture.
 
+Repeat visits load from the device: the built site registers a service worker (`src/sw.js`) that keeps every file under `assets/` on the phone, keyed by a hash of its content, so a new deploy never gets an old file and unchanged files stay cached. The page itself is always fetched fresh (the stored copy is used only offline). A device that cannot draw the model (no WebGL2, or the GPU context lost again after one reload) gets a still and a short film of the scroll story instead (`public/fallback/`); the film downloads only if played.
+
 The plan on screen is the 3D model itself, seen from above through a long lens. Every wall, door, window and piece of furniture is generated from `data/plan.json` (in metres), so the model is to the scale of the drawing.
 
 ## Run
@@ -27,6 +29,8 @@ Debug URLs:
 - `?walk=x,y,yaw[,pitch]` stands you at a plan point.
 - `?hud=0` hides the UI.
 - `?t=12` freezes the wind, water and cloud clock at 12 s (`?p=` freezes it too).
+- `?fps=1` shows a small frame-rate readout (fps, median and 95th-percentile frame time, render pixel ratio).
+- `?fallback=1` shows the no-WebGL fallback.
 - `window.__app.state()` reports the camera and render stats.
 
 ## Walking
@@ -43,6 +47,8 @@ You collide with walls, furniture and closed doors, and you pass through the ope
 - `src/scene/assets.ts`, `models.ts`, `mood.ts`, `post.ts`: Poly Haven textures, HDRI skies and models, the sky mood, and the post chain (AO, bloom, grade).
 - `src/scene/life.ts`: the moving layer: leaf-card trees and lawn tufts in the wind (their shadows move through the glazing), sheer curtains, the garden pool (ripples, caustics) and drifting cloud shadows that also dim the sun.
 - `src/ui/story.ts`: chapter cards, the room card while walking and the opening title (GSAP).
+- `src/ui/fallback.ts`, `src/ui/fps.ts`: the no-WebGL fallback (media in `public/fallback/`, rendered by `scripts/render-fallback.ts`) and the `?fps=1` readout.
+- `src/sw.js`: the service worker; `scripts/sw-plugin.ts` writes it into `dist/` with the file hashes and registers it (build only).
 - `src/rig.ts`: the scroll camera (long-lens aerial, tilt, descent, walk handoff) and the story-time warp.
 - `src/walk/`: first-person controller and collision.
 - `scripts/`: capture and verify; `scripts/make-plan.py` writes `data/plan.json` (geometry as numbers; the printed room sizes are filled from a first `derive()` run, then frozen).

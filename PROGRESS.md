@@ -2,12 +2,40 @@
 
 Living log for the build described in BRIEF.md. Newest entries at the top of each section.
 
+## Repeat visits, fallback film, fps readout (2026-12-09, branch t3/offline-fallback-fps)
+- Service worker (`src/sw.js`, written into `dist/` by `scripts/sw-plugin.ts` with a content hash of every
+  file under `assets/` and of `index.html`; registered from the built page's head, never in `npm run dev`).
+  Files under `assets/` are cache-first, stored under url + hash, so a deploy that changes a file cannot be
+  answered from the old copy and unchanged files survive deploys; stale entries are dropped on activate. The
+  page is network-first (revalidated every time), the stored copy only offline; if the fetched page is from
+  another deploy than the worker, the worker steps aside until the new one takes over. Range requests,
+  query strings, errors and 206s are never cached. Only caches named after the site's scope are touched (the
+  github.io origin is shared). It claims the first visit, so that visit already fills the cache.
+  Checked with a simulated deploy (one texture changed in place, the JS renamed): the next visit fetches
+  exactly the changed files, keeps the rest, drops the old entries; an offline repeat visit opens the story.
+- Measured on a local GitHub-Pages-like server (50 Mbit/s shared, +20 ms per request, max-age + ETag),
+  phone viewport, desktop Chrome, time to `__app.ready`, median of repeat visits 2 to 4:
+  first visit 29.0 s either way; HTTP cache evicted (10 MB cache) 28.9 s / 165 MB → 3.3 s / 0 MB;
+  cache expired, 80 ms per request 4.2 s → 3.4 s; cache expired, 20 ms 3.47 → 3.62 s; cache fresh
+  (< 10 min) 3.33 → 3.76 s. So it costs a few tenths of a second when the browser's own cache is complete
+  and fresh, and saves the whole download whenever that cache has been evicted (likely on a phone).
+- A device that cannot draw the house (no WebGL2, or the GPU context lost again after the one reload; a
+  context that never comes back now also reloads, after 3 s) gets `src/ui/fallback.ts`: a poster still and a
+  24 s film of the scroll story (`public/fallback/story-{tall,wide}.{jpg,mp4}`: H.264 High, 720×1560 4.0 MB
+  and 1280×720 3.3 MB, posters 278 KB / 215 KB), rendered from the site at 1.75x on a stepped clock by
+  `scripts/render-fallback.ts`. The film loads only when played. `?fallback=1` shows it anywhere. Checked:
+  `?fallback=1` on phone and desktop (only the poster is requested until play; the film plays), WebGL2
+  removed, context lost then restored and lost never restored (one reload, then the film on the next loss).
+- `?fps=1`: frames in the last second, median and 95th-percentile frame time over 5 s, render pixel ratio
+  and canvas size (`src/ui/fps.ts`). Off by default.
+- Default path unchanged: 0 differing pixels in all 15 poses at 430×932@3 (phone path) and 1440×900@1.75.
+
 ## Phone memory (2026-12-09, branch phone-memory)
 - iPhones showed "A problem repeatedly occurred" (out of memory). Two fixes, tested on the owner's iPhone over Wi-Fi: no crash.
   - Each decoded image is freed once it is on the GPU (`freeAfterUpload`): pixel-identical, about 1 GB less page memory at phone size.
   - On phones every image keeps only its half-size mip chain (`halveUploaded`), the owner's choice after a side-by-side: overhead views identical, close-up floors slightly softer. Browser total at 440×956: 4.08 → 2.02 GB.
 - `scripts/mip-audit.ts` measures which mip level of each image a screen size ever samples (artifacts/mip-audit-*.json).
-- A restored WebGL context reloads the page once, since images keep no CPU copy.
+- A restored WebGL context reloads the page once, since images keep no CPU copy (after that: the fallback film, see above).
 
 ## Status by step of the brief
 1. Setup, debug hooks, capture, verify table — done
