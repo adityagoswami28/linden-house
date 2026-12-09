@@ -3,7 +3,9 @@
 Every file under `public/assets/ph/` comes from [Poly Haven](https://polyhaven.com) and is licensed
 [CC0 1.0](https://polyhaven.com/license): public domain, no attribution required (credited here anyway).
 `node scripts/fetch-assets.mjs` downloads them from the Poly Haven API; the files are committed so the site
-never depends on Poly Haven at run time. Everything else (geometry, the rug, the backdrop, labels, ink) is
+never depends on Poly Haven at run time. The sky HDRIs download to `assets-src/hdri/` instead, and
+`npx tsx scripts/encode-skies.ts` (needs cwebp) re-packs each into two lossless WebP images in
+`public/assets/ph/hdri/`, which the site turns back into the identical half-float image. Everything else (geometry, the rug, the backdrop, labels, ink) is
 made in code.
 
 ## Textures (diffuse, OpenGL normal, packed AO/roughness/metal)
@@ -28,7 +30,7 @@ made in code.
 ## Skies (HDRI)
 | Asset | Res. | Used for |
 |---|---|---|
-| [table_mountain_2_puresky](https://polyhaven.com/a/table_mountain_2_puresky) | 2k + 4k | "golden" mood: lighting (2k) and visible sky (4k) |
+| [table_mountain_2_puresky](https://polyhaven.com/a/table_mountain_2_puresky) | 2k + 4k | "golden" mood: lighting (2k) and visible sky (4k, upper half only) |
 | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | 2k + 4k | "day" mood (`?mood=day`) |
 | [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky) | 2k | "night" mood (lighting and sky) |
 

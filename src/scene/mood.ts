@@ -1,12 +1,12 @@
 // Applies a sky mood: the Poly Haven HDRI lights the scene (PMREM) and is the visible sky, both rotated so the
 // HDRI's own sun sits at the mood's compass heading, and the shadow-casting sun is placed on that same heading.
 import * as THREE from 'three';
-import { freeAfterUpload, hdri, type Mood } from './assets';
+import { hdri, type Mood, type SkyPlanes } from './assets';
 import { inkUniforms } from './ink';
 import { planToWorld } from '../plan/axes';
 import type { BuiltScene } from './build';
 
-let envTarget: THREE.WebGLRenderTarget | null = null;
+let envTarget: THREE.WebGLRenderTarget | null = null, skyTarget: THREE.WebGLRenderTarget | null = null;
 /** the scene's image-based light from an equirect texture, replacing (and freeing) the one before; the PMREM
  * lives in a render target, which disposing its texture alone would leave allocated */
 function setEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene, equirect: THREE.Texture) {
@@ -15,6 +15,60 @@ function setEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene, equir
   envTarget = pmrem.fromEquirectangular(equirect);
   scene.environment = envTarget.texture;
   pmrem.dispose();
+}
+
+/** Rebuilds a sky HDRI (or with `upper`, its upper hemisphere) from its planes (assets.ts hdri) into a half-float
+ * target (sampler settings fixed here: three applies a render target's only when it is created), bit for bit what three's HDRLoader makes of the .hdr: each channel m · 2^(e − 128) / 255, clamped to 65504 and
+ * truncated to half precision as DataUtils.toHalfFloat does. The float maths here may round differently from
+ * the loader's doubles, but never across a half step: such a value's bits past the half's last one repeat m's
+ * 8, so it sits at least 1/255 of a step from the next one, and a nudge up of 2⁻²⁰ of itself (under 1/500 of a
+ * step) restores the exact cases (m = 255) without crossing any other. */
+function decodeSky(renderer: THREE.WebGLRenderer, planes: SkyPlanes, { upper = false, wrapS = THREE.ClampToEdgeWrapping as THREE.Wrapping } = {}) {
+  const img = planes.rgb.image as { width: number; height: number }, rows = upper ? img.height / 2 : img.height;
+  const target = new THREE.WebGLRenderTarget(img.width, rows, {
+    type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, wrapS,
+  });
+  target.texture.mapping = THREE.EquirectangularReflectionMapping;
+  target.texture.colorSpace = THREE.LinearSRGBColorSpace;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uRGB: { value: planes.rgb }, uE: { value: planes.e }, uRow0: { value: img.height - rows } },
+    vertexShader: /* glsl */ `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uRGB, uE; uniform int uRow0;
+      float toHalf(float m, float e){
+        if (m == 0.0 || e < 2.0) return 0.0;
+        float v = min(m / 255.0 * uintBitsToFloat(uint(e - 1.0) << 23) * (1.0 + 9.5367431640625e-7), 65504.0);
+        uint b = floatBitsToUint(v); int x = int(b >> 23) - 127;
+        if (x < -24) return 0.0;
+        if (x < -14) return float((0x400u >> uint(-x - 14)) + ((b & 0x7fffffu) >> uint(-x - 1))) * 5.9604644775390625e-8;
+        return uintBitsToFloat(b & 0xffffe000u);
+      }
+      void main(){
+        ivec2 p = ivec2(gl_FragCoord.xy) + ivec2(0, uRow0);
+        vec3 m = floor(texelFetch(uRGB, p, 0).rgb * 255.0 + 0.5);
+        float e = floor(texelFetch(uE, p, 0).r * 255.0 + 0.5);
+        gl_FragColor = vec4(toHalf(m.r, e), toHalf(m.g, e), toHalf(m.b, e), 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const quad = new THREE.Mesh(g, mat);
+  quad.frustumCulled = false;
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.render(quad, new THREE.Camera());
+  renderer.setRenderTarget(prev);
+  g.dispose(); mat.dispose();
+  return target;
+}
+
+/** frees a sky's planes from the GPU and the decoded images behind them */
+function freePlanes(planes: SkyPlanes) {
+  for (const t of [planes.rgb, planes.e]) {
+    t.dispose();
+    if (typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap) t.image.close();
+  }
 }
 
 /** A black stand-in for the sky light, the size of the real one (every mood lights with a 2048 × 1024 HDRI).
@@ -31,7 +85,7 @@ export function placeholderEnvironment(renderer: THREE.WebGLRenderer, built: Bui
 
 /** load a mood's skies, wait for `ready` (e.g. a fade to black), then switch everything over */
 export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene, m: Mood, ready?: Promise<unknown>) {
-  const [env, skyTex] = await Promise.all([hdri(m.id, '2k'), m.skyRes === '2k' ? null : hdri(m.id, m.skyRes)]);
+  const [light, skyPlanes] = await Promise.all([hdri(m.id, '2k'), m.skyRes === '2k' ? null : hdri(m.id, m.skyRes)]);
   await ready;
   // three.js samples the environment with transpose(R_y(θ)) · dir, and the equirect u of a direction is
   // atan2(z, x)/2π + 0.5. A plan heading h (CCW from east) is the world direction (cos h, 0, −sin h), whose
@@ -39,17 +93,21 @@ export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene
   // on heading h when θ = (u − 0.5)·2π + h.
   const h = (m.heading * Math.PI) / 180, e = (m.elevation * Math.PI) / 180, theta = (m.sunU - 0.5) * 2 * Math.PI + h;
   const { scene, sun, lights: L } = built;
-  setEnvironment(renderer, scene, env);
+  const env = decodeSky(renderer, light);
+  setEnvironment(renderer, scene, env.texture);
+  env.dispose();
   scene.environmentIntensity = m.envIntensity;
   scene.environmentRotation.set(0, theta, 0);
 
+  // the visible sky is only ever the upper hemisphere: all of the 4k file (stored without its lower half), or
+  // the top of the lighting file
+  skyTarget?.dispose();
+  const wrapS = THREE.RepeatWrapping;
+  skyTarget = skyPlanes ? decodeSky(renderer, skyPlanes, { wrapS }) : decodeSky(renderer, light, { upper: true, wrapS });
+  freePlanes(light);
+  if (skyPlanes) freePlanes(skyPlanes);
   const su = (built.sky.material as THREE.ShaderMaterial).uniforms;
-  const prevSky = su.uSkyMap.value as THREE.Texture | null, sky = skyTex ?? env; // a 2k sky reuses the lighting file
-  if (skyTex) env.dispose();
-  sky.wrapS = THREE.RepeatWrapping; sky.needsUpdate = true;
-  freeAfterUpload(sky); // the 4k sky's 67 MB array goes once it is on the GPU (the night sky is the lighting file, already used above)
-  su.uSkyMap.value = sky;
-  if (prevSky !== sky) prevSky?.dispose();
+  su.uSkyMap.value = skyTarget.texture;
   // same matrix three.js builds for envMapRotation
   su.uSkyRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(theta)).transpose();
   su.uSkyExposure.value = m.skyExposure;

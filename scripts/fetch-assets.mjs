@@ -1,5 +1,6 @@
-// Downloads the CC0 Poly Haven assets this site uses into public/assets/ph/ (they are committed to the repo,
-// so the site never depends on Poly Haven at run time). Re-running skips files that already exist.
+// Downloads the CC0 Poly Haven assets this site uses into public/assets/ph/ and the sky HDRIs into assets-src/hdri/
+// (all committed to the repo, so the site never depends on Poly Haven at run time). Re-running skips files that
+// already exist.
 // Licence: every Poly Haven asset is CC0 (https://polyhaven.com/license). See ASSETS.md for the list.
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -25,7 +26,8 @@ export const TEXTURES = {
   patio_tiles: '2k',
   bark_willow: '1k',
 };
-/** sky HDRIs: a 2k file for lighting and a 4k file for the visible sky */
+/** sky HDRIs: a 2k file for lighting and a 4k file for the visible sky. Saved outside public/ as sources for
+ * scripts/encode-skies.ts, which writes the lossless WebP pairs the site loads. */
 export const HDRIS = {
   table_mountain_2_puresky: ['2k', '4k'],
   kloofendal_48d_partly_cloudy_puresky: ['2k', '4k'],
@@ -76,7 +78,7 @@ for (const [id, list] of Object.entries(HDRIS)) {
   const files = await json(`https://api.polyhaven.com/files/${id}`);
   for (const res of list) {
     const f = files.hdri[res].hdr;
-    done.push([await save(f.url, `${OUT}/hdri/${id}_${res}.hdr`), id, res]);
+    done.push([await save(f.url, `assets-src/hdri/${id}_${res}.hdr`), id, res]);
   }
 }
 for (const [id, res] of Object.entries(MODELS)) {

@@ -204,3 +204,18 @@ nothing was joined onto longer lines or stripped of comments to move the number.
   camera positions and modes.
 - Behaviour that changed: with reduced motion or `?t=`, the dust in the sunbeams now stands still like the
   wind and water do (it used to keep drifting).
+
+## Sky download (2026-12-09)
+- The sky HDRIs ship as lossless WebP pairs instead of `.hdr`: the RGB mantissas and the shared exponent of
+  each RGBE texel (`scripts/encode-skies.ts`, sources moved to `assets-src/hdri/` so they no longer deploy).
+  A GPU pass (`decodeSky` in mood.ts) rebuilds exactly the half floats three's HDRLoader made, checked value by
+  value against HDRLoader in Chrome and WebKit (0 of 62.9 M differ, both image decode paths).
+- The 4k files keep only their upper half, the only part the sky shader samples; the sky texture is half the
+  size on the GPU (32 MB instead of 64 MB) and no 18 MB file is parsed on the main thread any more.
+- Golden sky 15.1 MB gzipped (2k 3.2 + 4k 11.9) -> 4.5 MB; day 17.1 -> 5.7 MB; night 3.7 -> 2.1 MB.
+- Pixels against the previous build (15 poses, phone and desktop): most identical, the rest differ by one
+  level in at most 35 sky pixels (addressing the half-height texture rounds a few samples differently).
+- A 1k lighting file is not identical (PMREM's face size follows the file's width; 12 to 45 % of pixels change,
+  up to 12 levels), so lighting stays 2k. Moods switch at run time with frames identical to before.
+- Benchmark (one run each, throttled): everything 148.2 -> 138.1 MB; colour story open 28.2 -> 25.4 s (desktop,
+  50 Mbps), 106.8 -> 99.0 s (phone, 12 Mbps). `npm run verify`: all 9 rows PASS.

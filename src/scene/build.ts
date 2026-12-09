@@ -144,7 +144,8 @@ function lumpy(src: THREE.BufferGeometry, amp: number, freq: number): THREE.Buff
 
 // ---------------------------------------------------------------- sky
 /** The visible sky is the same HDRI that lights the scene, sampled with the same rotation, then tone mapped
- * like every other material; below the horizon it fades to a warm hazy ground. uSky blends it in from paper. */
+ * like every other material; below the horizon it fades to a warm hazy ground. uSky blends it in from paper.
+ * uSkyMap holds only the upper hemisphere (equirect v 0.5..1 as 0..1), the only part this ever samples. */
 function makeSky() {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
@@ -162,10 +163,10 @@ function makeSky() {
         vec4 w = uInvVP * vec4(vNdc, 1.0, 1.0); vec3 d = normalize(w.xyz / w.w - uCamPos);
         vec3 r = uSkyRot * vec3(d.x, max(d.y, 0.004), d.z);
         r = normalize(r);
-        vec2 uv = vec2(atan(r.z, r.x) * 0.15915494 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+        vec2 uv = vec2(atan(r.z, r.x) * 0.15915494 + 0.5, (asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5) * 2.0 - 1.0);
         vec3 hdr = texture2D(uSkyMap, uv).rgb * uSkyExposure;
         // haze toward the horizon so the garden edge melts into the sky
-        vec3 haze = texture2D(uSkyMap, vec2(uv.x, 0.505)).rgb * uSkyExposure;
+        vec3 haze = texture2D(uSkyMap, vec2(uv.x, 0.01)).rgb * uSkyExposure;
         hdr = mix(haze, hdr, smoothstep(0.0, 0.12, d.y));
         vec3 ground = mix(haze * vec3(0.30, 0.36, 0.22), haze * 0.8, exp(d.y * 40.0));
         hdr = mix(hdr, ground, smoothstep(0.0, -0.06, d.y));
