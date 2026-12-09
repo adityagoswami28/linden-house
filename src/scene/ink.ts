@@ -164,8 +164,35 @@ ${opts.water ? `{ // sum of travelling ripples, world xz; slope -> normal
   clearcoatRadiance *= envK;
   #endif
 }`)
+      // the drawing's look needs no lighting. Where it covers the surface completely (k = 1) the lit colour
+      // would be mixed away, so the lighting is skipped there: most of the frame while the plan is on paper
+      .replace('#include <roughnessmap_fragment>', `
+${opts.reveal ? 'if (vReveal >= uSky) discard;' : ''}
+float inkK; vec3 inkLook;
+{
+  vec3 N = normalize(vInkWN) * (gl_FrontFacing ? 1.0 : -1.0);
+  inkK = ${opts.outdoor ? '1.0 - uSky' : 'smoothstep(uScan - uScanW, uScan + uScanW, vInkWP.x)'};
+  float grain = (inkNoise(vInkWP.xz * 31.0 + vInkWP.y * 17.0) - 0.5) * 0.03;
+  vec3 paperLook = uPaper + grain;
+  ${opts.plain ? '' : `
+  float shade = dot(N, normalize(vec3(-0.5, 0.62, 0.6)));
+  float vert = 1.0 - smoothstep(0.5, 0.8, abs(N.y));
+  float h1 = inkLine((vInkWP.x * 0.7 + vInkWP.y + vInkWP.z * 0.7) * 16.0, 0.09);
+  float h2 = inkLine((vInkWP.x * 0.7 - vInkWP.y - vInkWP.z * 0.7) * 16.0, 0.08);
+  float hatch = vert * (h1 * smoothstep(0.45, 0.0, shade) + h2 * smoothstep(0.05, -0.45, shade));
+  paperLook = mix(paperLook, uInk, clamp(hatch, 0.0, 1.0) * 0.55);`}
+  inkLook = ${opts.twoSided ? 'paperLook' : 'gl_FrontFacing ? paperLook : uInk'};
+}
+if (inkK < 1.0) {
+#include <roughnessmap_fragment>`)
       .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = inkACES(gl_FragColor.rgb);')
-      .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = inkSRGB(gl_FragColor.rgb);')
+      .replace('#include <colorspace_fragment>', `gl_FragColor.rgb = inkSRGB(gl_FragColor.rgb);
+} else {
+  #ifdef OPAQUE
+  diffuseColor.a = 1.0;
+  #endif
+  gl_FragColor = vec4(vec3(0.0), diffuseColor.a);
+}`)
       .replace('#include <dithering_fragment>', `
 {
   vec3 lit = gl_FragColor.rgb;
@@ -176,22 +203,10 @@ ${opts.water ? `{ // sum of travelling ripples, world xz; slope -> normal
     lit *= 1.0 - 0.3 * inkCloud(vInkWP.xz, uTime); // cloud shadows drifting over the garden
     float far = smoothstep(25.0, 160.0, length(vInkWP.xz - (uShellMin + uShellMax) * 0.5));
     lit = mix(lit, vec3(0.93, 0.86, 0.74), far * 0.85); }` : ''}
-  ${opts.reveal ? 'if (vReveal >= uSky) discard;' : ''}
-  vec3 N = normalize(vInkWN) * (gl_FrontFacing ? 1.0 : -1.0);
-  float k = ${opts.outdoor ? '1.0 - uSky' : 'smoothstep(uScan - uScanW, uScan + uScanW, vInkWP.x)'};
-  float grain = (inkNoise(vInkWP.xz * 31.0 + vInkWP.y * 17.0) - 0.5) * 0.03;
-  vec3 paperLook = uPaper + grain;
-  ${opts.plain ? '' : `
-  float shade = dot(N, normalize(vec3(-0.5, 0.62, 0.6)));
-  float vert = 1.0 - smoothstep(0.5, 0.8, abs(N.y));
-  float h1 = inkLine((vInkWP.x * 0.7 + vInkWP.y + vInkWP.z * 0.7) * 16.0, 0.09);
-  float h2 = inkLine((vInkWP.x * 0.7 - vInkWP.y - vInkWP.z * 0.7) * 16.0, 0.08);
-  float hatch = vert * (h1 * smoothstep(0.45, 0.0, shade) + h2 * smoothstep(0.05, -0.45, shade));
-  paperLook = mix(paperLook, uInk, clamp(hatch, 0.0, 1.0) * 0.55);`}
   ${opts.caustics ? `{ vec2 q = vInkWP.xz * 2.2; float t = uTime * 0.55;
     float c1 = 1.0 - abs(inkNoise(q + vec2(t, t * 0.6)) - inkNoise(q * 1.3 - vec2(t * 0.7, -t * 0.4) + 5.0));
     lit += vec3(0.55, 0.75, 0.75) * pow(c1, 9.0) * 0.5 * (1.0 - inkCloud(vInkWP.xz, uTime) * 0.6); }` : ''}
-  vec3 inkLook = ${opts.twoSided ? 'paperLook' : 'gl_FrontFacing ? paperLook : uInk'};
+  float k = inkK;
   vec3 col = mix(lit, inkLook, k);
   ${opts.poche ? 'if (!gl_FrontFacing) col = mix(uCut, uInk, k);' : ''}
   ${opts.wallAO ? `if (gl_FrontFacing) { float ao = 0.72 + 0.28 * smoothstep(0.0, 0.35, vInkWP.y) * (0.85 + 0.15 * smoothstep(0.0, 0.25, uShellTop - 0.01 - vInkWP.y));
