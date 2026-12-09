@@ -2,6 +2,12 @@
 
 Living log for the build described in BRIEF.md. Newest entries at the top of each section.
 
+## Detail-aware streaming (2026-12-09, branch t3/detail-aware-streaming)
+- The colour story opens once the sky and a 256 px preview of every surface image are in (`X.min.jpg`, written by the build); full images follow in the order the story first needs their detail, and the scroll gate moves with them (`scene/detail.ts`).
+- `scripts/mip-audit.ts` now records the finest mip level each image shows on any pixel, every 0.0025 of scroll, counting a surface only where the colour sweep (or, outdoors, the sky) has reached it, at 430×932 and 932×430 @3, 1440×900 @1.75 and 2560×1440 @2; `--story` skips the walking poses. It writes `data/detail.json`; the app scales the need to its drawing buffer and keeps one mip level of margin.
+- 50 Mbit/s, 20 ms: `__app.ready` 27.4 → 6.8 s (phone and desktop); everything still in at ~28 s. Captures (`?p=`, `?walk=`) still wait for everything and are pixel-identical to the previous build (15 poses each at phone and desktop size).
+- Loading under that link while pushing the scroll to the gate: 116 poses, 92 identical to the fully loaded frame, the rest at most 8 levels off in one channel (PSNR ≥ 59.8 dB) with no structure: preview and GPU mips are filtered differently.
+
 ## Phone memory (2026-12-09, branch phone-memory)
 - iPhones showed "A problem repeatedly occurred" (out of memory). Two fixes, tested on the owner's iPhone over Wi-Fi: no crash.
   - Each decoded image is freed once it is on the GPU (`freeAfterUpload`): pixel-identical, about 1 GB less page memory at phone size.

@@ -6,7 +6,7 @@ A single static page. It opens on the finished ink floor plan of a three-bedroom
 2. Materials and light sweep across the line drawing; the lawn and the trees grow in where their symbols were.
 3. You arrive in the living room and can walk around.
 
-Loading is staged. The plan needs only geometry (~10 MB with the page), so it is on screen in a few seconds; the images (~155 MB of surface sets, model maps and skies) stream in behind it and are uploaded in idle time. Until they are all in, the page ends just before the drawing turns to colour, with a small progress bar there, so no surface is ever shown without its texture.
+Loading is staged. The plan needs only geometry (~10 MB with the page), so it is on screen in a few seconds; the images (~155 MB of surface sets, model maps and skies) stream in behind it and are uploaded in idle time: first a 256 px preview of every surface image (`X.min.jpg`, made by the build), then the sky, then the full images in the order the story first needs their detail. The page ends at the last point where every surface is held at least as finely as the GPU samples it there once everything is loaded, with one mip level to spare (`data/detail.json`, measured by `scripts/mip-audit.ts` on phones and desktops and scaled to the actual screen); that end moves on as images arrive, with a small progress bar there. So no surface is ever shown without its texture or softer than it will be. Walking waits for everything.
 
 The plan on screen is the 3D model itself, seen from above through a long lens. Every wall, door, window and piece of furniture is generated from `data/plan.json` (in metres), so the model is to the scale of the drawing.
 
