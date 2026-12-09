@@ -1,16 +1,19 @@
 // Applies a sky mood: the Poly Haven HDRI lights the scene (PMREM) and is the visible sky, both rotated so the
 // HDRI's own sun sits at the mood's compass heading, and the shadow-casting sun is placed on that same heading.
 import * as THREE from 'three';
-import { hdri, type Mood } from './assets';
+import { freeAfterUpload, hdri, type Mood } from './assets';
 import { inkUniforms } from './ink';
 import { planToWorld } from '../plan/axes';
 import type { BuiltScene } from './build';
 
-/** the scene's image-based light from an equirect texture, replacing (and freeing) the one before */
+let envTarget: THREE.WebGLRenderTarget | null = null;
+/** the scene's image-based light from an equirect texture, replacing (and freeing) the one before; the PMREM
+ * lives in a render target, which disposing its texture alone would leave allocated */
 function setEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene, equirect: THREE.Texture) {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment?.dispose();
-  scene.environment = pmrem.fromEquirectangular(equirect).texture;
+  envTarget?.dispose();
+  envTarget = pmrem.fromEquirectangular(equirect);
+  scene.environment = envTarget.texture;
   pmrem.dispose();
 }
 
@@ -44,6 +47,7 @@ export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene
   const prevSky = su.uSkyMap.value as THREE.Texture | null, sky = skyTex ?? env; // a 2k sky reuses the lighting file
   if (skyTex) env.dispose();
   sky.wrapS = THREE.RepeatWrapping; sky.needsUpdate = true;
+  freeAfterUpload(sky); // the 4k sky's 67 MB array goes once it is on the GPU (the night sky is the lighting file, already used above)
   su.uSkyMap.value = sky;
   if (prevSky !== sky) prevSky?.dispose();
   // same matrix three.js builds for envMapRotation

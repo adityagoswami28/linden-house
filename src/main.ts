@@ -8,7 +8,7 @@ import { derive } from './plan/derive';
 import { along, dot, scale, sub } from './plan/geom';
 import { planHeadingToYaw, planToWorld, worldDirToPlan, worldToPlan } from './plan/axes';
 import { topViewFrame } from './plan/svg';
-import { allLoaded, geometryManager, imageManager, MOODS, onImage, onProgress, setAnisotropy, startImages } from './scene/assets';
+import { allLoaded, geometryManager, halveUploaded, imageManager, MOODS, onImage, onProgress, setAnisotropy, startImages } from './scene/assets';
 import { buildScene } from './scene/build';
 import { inkUniforms, PAPER_CSS } from './scene/ink';
 import { cloudAt } from './scene/life';
@@ -54,6 +54,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.setClearColor(PAPER_CSS, 1);
+// images keep no CPU copy after upload (assets.ts freeAfterUpload), so a restored context cannot rebuild them:
+// reload instead, at most once per session so a device short of memory never loops
+canvas.addEventListener('webglcontextrestored', () => {
+  let again = false;
+  try { again = sessionStorage.getItem('gl-restore-reload') === '1'; sessionStorage.setItem('gl-restore-reload', '1'); } catch { /* storage blocked */ }
+  if (again) console.error('WebGL context restored twice; textures cannot be re-uploaded'); else location.reload();
+});
 const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, Math.min(innerWidth, innerHeight) < 700 ? 1.5 : 1.75);
 
 // the models' geometry is needed to build the scene (their maps are not), so the loader shows its progress
@@ -65,7 +72,7 @@ const models = topView ? new Map() : await loadModels();
   const queue: THREE.Texture[] = [];
   const idle = (cb: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(cb, { timeout: 400 }); else setTimeout(cb, 40); };
   let busy = false;
-  const pump = () => { const t = queue.shift(); if (!t) { busy = false; return; } renderer.initTexture(t); idle(pump); };
+  const pump = () => { const t = queue.shift(); if (!t) { busy = false; return; } renderer.initTexture(t); halveUploaded(renderer); idle(pump); };
   onImage((t) => { queue.push(t); if (!busy) { busy = true; idle(pump); } });
   if (!topView) startImages();
 }
@@ -155,6 +162,7 @@ function render() {
   shafts.uniforms.uPx.value = renderer.getPixelRatio() * innerHeight / 900;
   renderer.info.reset();
   if (!post.render()) renderer.render(scene, camera);
+  halveUploaded(renderer); // textures a render just uploaded (phones only)
 }
 
 function resize() {
@@ -440,13 +448,15 @@ let resolveReady!: () => void;
       }
       return out;
     },
-    walkStart(x: number, y: number, headingDeg: number) {
-      enterWalk({ x, y, heading: (headingDeg * Math.PI) / 180, pitch: 0 });
+    walkStart(x: number, y: number, headingDeg: number, pitchDeg = 0) {
+      enterWalk({ x, y, heading: (headingDeg * Math.PI) / 180, pitch: (pitchDeg * Math.PI) / 180 });
       applyWalkCamera(); render();
     },
     walkStep(dt: number, forward: number, right: number) { walker.step(dt, { forward, right }); },
     walkFace(headingDeg: number) { walker.heading = (headingDeg * Math.PI) / 180; },
     walkPose: () => ({ x: walker.x, y: walker.y, clearance: walker.clearance() }),
+    /** the live scene objects, for measuring tools (scripts/mip-audit.ts) */
+    internals: () => ({ THREE, scene, camera, renderer }),
   },
 };
 

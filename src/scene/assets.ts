@@ -36,10 +36,68 @@ const imageLoader = new THREE.ImageLoader(imageManager);
 const settings = { anisotropy: 8 };
 export function setAnisotropy(a: number) { settings.anisotropy = a; }
 
-const pending: Promise<unknown>[] = [];
+const pending: Promise<void>[] = [];
 /** resolves when every asset requested so far has loaded */
 export const allLoaded = () => Promise.all(pending);
-const track = <T>(p: Promise<T>) => { pending.push(p); return p; };
+// keeps only completion, not the loaded value, so a sky's pixel array is not held here after it is freed
+const track = <T>(p: Promise<T>) => { pending.push(p.then(() => undefined)); return p; };
+
+/** Once a texture's pixels are on the GPU nothing reads them again, so the decoded copy (an ImageBitmap of
+ * up to 16 MB; about 1 GB over every image) is freed at its first upload. The GPU copy is untouched. A lost
+ * and restored GL context cannot re-upload from it, so main.ts reloads the page in that case. */
+export function freeAfterUpload(t: THREE.Texture) {
+  t.onUpdate = () => {
+    t.onUpdate = null;
+    const img = t.image as { close?: () => void; data?: unknown } | null;
+    if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close();
+    else if (img && 'data' in img) img.data = null; // a DataTexture (sky): drop its pixel array
+    if (keepsHalf(t)) halveQueue.push(t);
+  };
+}
+
+const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** a phone, whichever way up (every iPhone, including the 440 × 956 Pro Max; not iPads, whose short side is 744+) */
+const phone = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 700;
+// ?half=1 / ?half=0 force the phone behaviour on or off (for checks on a desktop)
+const half = params.get('half'), halving = half === null ? phone : half !== '0';
+/** every loaded image (surfaces and model maps; not the sky, which has no url) is kept at half size on a phone */
+const keepsHalf = (t: THREE.Texture) => halving && !!t.userData.url && !!t.userData.size;
+const halveQueue: THREE.Texture[] = [];
+
+/** On a phone, drop the full-size level of each image once it is on the GPU: levels 1 and below are copied bit
+ * for bit into a texture half as wide and high (a quarter of the memory) and the original is deleted. Overhead
+ * views look the same; close-up surfaces, mostly floors near the camera, are slightly softer. That trade was
+ * chosen (2026-12-08) to stop iPhones running out of memory. Runs between frames, never inside a render. */
+export function halveUploaded(renderer: THREE.WebGLRenderer) {
+  if (!halveQueue.length) return;
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  const read = gl.createFramebuffer();
+  for (const t of halveQueue.splice(0)) {
+    const props = renderer.properties.get(t) as { __webglTexture?: WebGLTexture };
+    const src = props.__webglTexture, [w, h] = (t.userData.size ?? [0, 0]) as [number, number];
+    if (!src || !w) continue;
+    const levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
+    if (levels < 2) continue;
+    gl.bindTexture(gl.TEXTURE_2D, src);
+    const param = (k: number) => gl.getTexParameter(gl.TEXTURE_2D, k) as number;
+    const keep = [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, ...(aniso ? [aniso.TEXTURE_MAX_ANISOTROPY_EXT] : [])].map((k) => [k, param(k)]);
+    const dst = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, dst);
+    gl.texStorage2D(gl.TEXTURE_2D, levels - 1, t.colorSpace === THREE.SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8, Math.max(1, w >> 1), Math.max(1, h >> 1));
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+    for (let L = 1; L < levels; L++) {
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, src, L);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, L - 1, 0, 0, 0, 0, Math.max(1, w >> L), Math.max(1, h >> L));
+    }
+    for (const [k, v] of keep) if (k === aniso?.TEXTURE_MAX_ANISOTROPY_EXT) gl.texParameterf(gl.TEXTURE_2D, k, v); else gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.deleteTexture(src);
+    props.__webglTexture = dst; // three binds this from now on (the texture's version is already uploaded)
+  }
+  gl.deleteFramebuffer(read);
+  renderer.resetState(); // three's cache of GL bindings no longer matches what was bound above
+}
 
 /** let the image stage start (call once the geometry is in) */
 export let startImages!: () => void;
@@ -52,10 +110,13 @@ export function onImage(cb: (t: THREE.Texture) => void) { imageArrived = cb; }
 /** a texture whose image loads after the geometry stage */
 function deferred(url: string, bitmaps: THREE.ImageBitmapLoader | null, then?: (t: THREE.Texture) => void) {
   const t = new THREE.Texture();
+  t.userData.url = url; // which file it came from (debug tools read it)
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = settings.anisotropy;
-  track(new Promise<void>((resolve, reject) => imagesMayLoad.then(() => (bitmaps ?? imageLoader).load(url, (img: TexImageSource) => {
-    t.image = img; t.needsUpdate = true; then?.(t); imageArrived(t); resolve();
+  track(new Promise<void>((resolve, reject) => imagesMayLoad.then(() => (bitmaps ?? imageLoader).load(url, (img: ImageBitmap | HTMLImageElement) => {
+    t.image = img; t.needsUpdate = true; then?.(t);
+    t.userData.size = [img.width, img.height]; // kept: the image itself is emptied after upload
+    freeAfterUpload(t); imageArrived(t); resolve();
   }, undefined, (e) => reject(new Error(`failed to load ${url}: ${String(e)}`))))));
   return t;
 }

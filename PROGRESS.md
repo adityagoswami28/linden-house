@@ -2,6 +2,13 @@
 
 Living log for the build described in BRIEF.md. Newest entries at the top of each section.
 
+## Phone memory (2026-12-09, branch phone-memory)
+- iPhones showed "A problem repeatedly occurred" (out of memory). Two fixes, tested on the owner's iPhone over Wi-Fi: no crash.
+  - Each decoded image is freed once it is on the GPU (`freeAfterUpload`): pixel-identical, about 1 GB less page memory at phone size.
+  - On phones every image keeps only its half-size mip chain (`halveUploaded`), the owner's choice after a side-by-side: overhead views identical, close-up floors slightly softer. Browser total at 440×956: 4.08 → 2.02 GB.
+- `scripts/mip-audit.ts` measures which mip level of each image a screen size ever samples (artifacts/mip-audit-*.json).
+- A restored WebGL context reloads the page once, since images keep no CPU copy.
+
 ## Status by step of the brief
 1. Setup, debug hooks, capture, verify table — done
 2. plan.json, derive(), plan-data / openings / furniture rows — done (pure checks pass; the mutation test caught 9/9 seeded errors when written; the script was removed in phase H)

@@ -1,0 +1,626 @@
+{
+  "screen": {
+    "width": 932,
+    "height": 430,
+    "dpr": 3
+  },
+  "poses": 19354,
+  "sets": [
+    {
+      "id": 8,
+      "urls": [
+        "./assets/ph/tex/walnut_veneer/walnut_veneer_arm_1k.jpg",
+        "./assets/ph/tex/walnut_veneer/walnut_veneer_diff_1k.jpg",
+        "./assets/ph/tex/walnut_veneer/walnut_veneer_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 32242658,
+      "level0": 24814346,
+      "maxWeight": 255,
+      "poses": 1732,
+      "posesWithLevel0": 781,
+      "worst": "p=0.68",
+      "worstFrac": 1
+    },
+    {
+      "id": 2,
+      "urls": [
+        "./assets/ph/tex/herringbone_parquet/herringbone_parquet_arm_2k.jpg",
+        "./assets/ph/tex/herringbone_parquet/herringbone_parquet_diff_2k.jpg",
+        "./assets/ph/tex/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 1201972432,
+      "level0": 706548668,
+      "maxWeight": 236,
+      "poses": 9373,
+      "posesWithLevel0": 5344,
+      "worst": "walk=-3.10,6.50,270,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 18,
+      "urls": [
+        "./assets/ph/models/modern_coffee_table_01/textures/modern_coffee_table_01_diff_2k.jpg",
+        "./assets/ph/models/modern_coffee_table_01/textures/modern_coffee_table_01_nor_gl_2k.jpg",
+        "./assets/ph/models/modern_coffee_table_01/textures/modern_coffee_table_01_rough_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "modern_coffee_table_01",
+      "pixels": 22096158,
+      "level0": 11769343,
+      "maxWeight": 255,
+      "poses": 1489,
+      "posesWithLevel0": 620,
+      "worst": "walk=0.50,5.90,90,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 21,
+      "urls": [
+        "./assets/ph/models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_2k.jpg",
+        "./assets/ph/models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_2k.jpg",
+        "./assets/ph/models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "modern_arm_chair_01_pillow",
+      "pixels": 25828242,
+      "level0": 13220842,
+      "maxWeight": 255,
+      "poses": 2868,
+      "posesWithLevel0": 539,
+      "worst": "walk=1.70,5.90,0,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 5,
+      "urls": [
+        "./assets/ph/tex/oak_veneer_01/oak_veneer_01_arm_2k.jpg",
+        "./assets/ph/tex/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+        "./assets/ph/tex/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 323305490,
+      "level0": 152761929,
+      "maxWeight": 255,
+      "poses": 6485,
+      "posesWithLevel0": 1988,
+      "worst": "walk=1.70,2.90,315,10",
+      "worstFrac": 1
+    },
+    {
+      "id": 14,
+      "urls": [
+        "./assets/ph/models/modern_ceiling_lamp_01/textures/modern_ceiling_lamp_01_arm_1k.jpg",
+        "./assets/ph/models/modern_ceiling_lamp_01/textures/modern_ceiling_lamp_01_diff_1k.jpg",
+        "./assets/ph/models/modern_ceiling_lamp_01/textures/modern_ceiling_lamp_01_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "modern_ceiling_lamp_01_glass",
+      "pixels": 4193145,
+      "level0": 1944613,
+      "maxWeight": 255,
+      "poses": 1069,
+      "posesWithLevel0": 91,
+      "worst": "walk=4.82,5.40,-30,10",
+      "worstFrac": 0.9986718807644064
+    },
+    {
+      "id": 1,
+      "urls": [
+        "./assets/ph/tex/painted_plaster_wall/painted_plaster_wall_arm_2k.jpg",
+        "./assets/ph/tex/painted_plaster_wall/painted_plaster_wall_diff_2k.jpg",
+        "./assets/ph/tex/painted_plaster_wall/painted_plaster_wall_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshStandardMaterial",
+      "pixels": 4013865077,
+      "level0": 1851792363,
+      "maxWeight": 255,
+      "poses": 14197,
+      "posesWithLevel0": 9324,
+      "worst": "walk=-1.90,-0.10,315,10",
+      "worstFrac": 1
+    },
+    {
+      "id": 25,
+      "urls": [
+        "./assets/ph/models/hanging_picture_frame_02/textures/hanging_picture_frame_02_arm_1k.jpg",
+        "./assets/ph/models/hanging_picture_frame_02/textures/hanging_picture_frame_02_diff_1k.jpg",
+        "./assets/ph/models/hanging_picture_frame_02/textures/hanging_picture_frame_02_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "hanging_picture_frame_02",
+      "pixels": 31166289,
+      "level0": 13410559,
+      "maxWeight": 255,
+      "poses": 1813,
+      "posesWithLevel0": 378,
+      "worst": "walk=2.90,0.50,0,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 20,
+      "urls": [
+        "./assets/ph/models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_2k.jpg",
+        "./assets/ph/models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_2k.jpg",
+        "./assets/ph/models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "modern_arm_chair_01_legs",
+      "pixels": 13430519,
+      "level0": 5080288,
+      "maxWeight": 255,
+      "poses": 2933,
+      "posesWithLevel0": 775,
+      "worst": "walk=0.50,9.50,45,-60",
+      "worstFrac": 1
+    },
+    {
+      "id": 13,
+      "urls": [
+        "./assets/ph/models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+        "./assets/ph/models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+        "./assets/ph/models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "potted_plant_04",
+      "pixels": 3642753,
+      "level0": 1148406,
+      "maxWeight": 255,
+      "poses": 1996,
+      "posesWithLevel0": 379,
+      "worst": "walk=11.30,4.70,225,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 19,
+      "urls": [
+        "./assets/ph/models/ceramic_vase_03/textures/ceramic_vase_03_diff_1k.jpg",
+        "./assets/ph/models/ceramic_vase_03/textures/ceramic_vase_03_nor_gl_1k.jpg",
+        "./assets/ph/models/ceramic_vase_03/textures/ceramic_vase_03_rough_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "ceramic_vase_03",
+      "pixels": 2679290,
+      "level0": 682491,
+      "maxWeight": 255,
+      "poses": 1582,
+      "posesWithLevel0": 101,
+      "worst": "walk=8.30,1.70,90,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 6,
+      "urls": [
+        "./assets/ph/tex/marble_01/marble_01_arm_2k.jpg",
+        "./assets/ph/tex/marble_01/marble_01_diff_2k.jpg",
+        "./assets/ph/tex/marble_01/marble_01_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 73908733,
+      "level0": 16169333,
+      "maxWeight": 255,
+      "poses": 2746,
+      "posesWithLevel0": 296,
+      "worst": "walk=6.50,11.30,225,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 29,
+      "urls": [
+        "./assets/ph/tex/leafy_grass/leafy_grass_arm_2k.jpg",
+        "./assets/ph/tex/leafy_grass/leafy_grass_diff_2k.jpg",
+        "./assets/ph/tex/leafy_grass/leafy_grass_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshStandardMaterial",
+      "pixels": 4753108978,
+      "level0": 716425929,
+      "maxWeight": 131,
+      "poses": 16631,
+      "posesWithLevel0": 8458,
+      "worst": "walk=-3.10,3.50,0,-60",
+      "worstFrac": 1
+    },
+    {
+      "id": 4,
+      "urls": [
+        "./assets/ph/tex/long_white_tiles/long_white_tiles_arm_2k.jpg",
+        "./assets/ph/tex/long_white_tiles/long_white_tiles_diff_2k.jpg",
+        "./assets/ph/tex/long_white_tiles/long_white_tiles_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 122711111,
+      "level0": 18357015,
+      "maxWeight": 255,
+      "poses": 1444,
+      "posesWithLevel0": 334,
+      "worst": "walk=12.50,0.50,270,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 31,
+      "urls": [
+        "./assets/ph/tex/bark_willow/bark_willow_arm_1k.jpg",
+        "./assets/ph/tex/bark_willow/bark_willow_diff_1k.jpg",
+        "./assets/ph/tex/bark_willow/bark_willow_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "MeshStandardMaterial",
+      "pixels": 351329754,
+      "level0": 26684884,
+      "maxWeight": 255,
+      "poses": 11124,
+      "posesWithLevel0": 422,
+      "worst": "walk=17.30,12.50,180,-25",
+      "worstFrac": 0.9945382514712104
+    },
+    {
+      "id": 30,
+      "urls": [
+        "./assets/ph/tex/patio_tiles/patio_tiles_arm_2k.jpg",
+        "./assets/ph/tex/patio_tiles/patio_tiles_diff_2k.jpg",
+        "./assets/ph/tex/patio_tiles/patio_tiles_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshStandardMaterial",
+      "pixels": 1580987115,
+      "level0": 82597918,
+      "maxWeight": 104,
+      "poses": 11183,
+      "posesWithLevel0": 4578,
+      "worst": "walk=0.50,1.10,270,-60",
+      "worstFrac": 1
+    },
+    {
+      "id": 26,
+      "urls": [
+        "./assets/ph/models/side_table_01/textures/side_table_01_arm_2k.jpg",
+        "./assets/ph/models/side_table_01/textures/side_table_01_diff_2k.jpg",
+        "./assets/ph/models/side_table_01/textures/side_table_01_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "side_table_01",
+      "pixels": 8826215,
+      "level0": 448059,
+      "maxWeight": 159,
+      "poses": 1021,
+      "posesWithLevel0": 64,
+      "worst": "walk=10.10,5.30,180,-25",
+      "worstFrac": 0.8852361028093245
+    },
+    {
+      "id": 16,
+      "urls": [
+        "./assets/ph/models/dining_chair_02/textures/dining_chair_02_arm_2k.jpg",
+        "./assets/ph/models/dining_chair_02/textures/dining_chair_02_diff_2k.jpg",
+        "./assets/ph/models/dining_chair_02/textures/dining_chair_02_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "dining_chair_02",
+      "pixels": 36702379,
+      "level0": 1685146,
+      "maxWeight": 255,
+      "poses": 1972,
+      "posesWithLevel0": 240,
+      "worst": "walk=7.09,4.90,0,-60",
+      "worstFrac": 0.9824253075571178
+    },
+    {
+      "id": 27,
+      "urls": [
+        "./assets/ph/models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+        "./assets/ph/models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+        "./assets/ph/models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "standing_picture_frame_01_glass",
+      "pixels": 1425698,
+      "level0": 62579,
+      "maxWeight": 192,
+      "poses": 733,
+      "posesWithLevel0": 19,
+      "worst": "walk=11.10,4.62,-60,-25",
+      "worstFrac": 0.8944980147475894
+    },
+    {
+      "id": 3,
+      "urls": [
+        "./assets/ph/tex/terrazzo_tiles/terrazzo_tiles_arm_2k.jpg",
+        "./assets/ph/tex/terrazzo_tiles/terrazzo_tiles_diff_2k.jpg",
+        "./assets/ph/tex/terrazzo_tiles/terrazzo_tiles_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 80631273,
+      "level0": 1814265,
+      "maxWeight": 42,
+      "poses": 1398,
+      "posesWithLevel0": 250,
+      "worst": "walk=13.10,4.70,135,-60",
+      "worstFrac": 1
+    },
+    {
+      "id": 15,
+      "urls": [
+        "./assets/ph/models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+        "./assets/ph/models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+        "./assets/ph/models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "ceramic_vase_01",
+      "pixels": 1435634,
+      "level0": 31515,
+      "maxWeight": 255,
+      "poses": 1130,
+      "posesWithLevel0": 96,
+      "worst": "walk=5.33,7.08,-120,-60",
+      "worstFrac": 0.6709009644789461
+    },
+    {
+      "id": 17,
+      "urls": [
+        "./assets/ph/models/throw_pillows_01/textures/throw_pillows_01_diff_2k.jpg",
+        "./assets/ph/models/throw_pillows_01/textures/throw_pillows_01_nor_gl_2k.jpg",
+        "./assets/ph/models/throw_pillows_01/textures/throw_pillows_01_rough_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "throw_pillows_01",
+      "pixels": 18922285,
+      "level0": 209525,
+      "maxWeight": 255,
+      "poses": 2681,
+      "posesWithLevel0": 232,
+      "worst": "walk=4.70,7.10,90,-60",
+      "worstFrac": 0.8236793327154773
+    },
+    {
+      "id": 22,
+      "urls": [
+        "./assets/ph/models/potted_plant_01/textures/potted_plant_01_pot_diff_2k.jpg",
+        "./assets/ph/models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_2k.jpg",
+        "./assets/ph/models/potted_plant_01/textures/potted_plant_01_pot_rough_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "potted_plant_01_pot",
+      "pixels": 10024007,
+      "level0": 91079,
+      "maxWeight": 255,
+      "poses": 2382,
+      "posesWithLevel0": 222,
+      "worst": "walk=0.50,4.70,315,-25",
+      "worstFrac": 1
+    },
+    {
+      "id": 23,
+      "urls": [
+        "./assets/ph/models/potted_plant_01/textures/potted_plant_01_leaves_diff_2k.jpg",
+        "./assets/ph/models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_2k.jpg",
+        "./assets/ph/models/potted_plant_01/textures/potted_plant_01_leaves_rough_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2048
+      ],
+      "material": "potted_plant_01_leaves",
+      "pixels": 10201063,
+      "level0": 181,
+      "maxWeight": 255,
+      "poses": 2246,
+      "posesWithLevel0": 55,
+      "worst": "walk=1.32,4.11,-90,-60",
+      "worstFrac": 0.0007615700058582308
+    },
+    {
+      "id": 7,
+      "urls": [
+        "./assets/ph/tex/poly_wool_herringbone/poly_wool_herringbone_arm_2k.jpg",
+        "./assets/ph/tex/poly_wool_herringbone/poly_wool_herringbone_diff_2k.jpg",
+        "./assets/ph/tex/poly_wool_herringbone/poly_wool_herringbone_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2091
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 120563506,
+      "level0": 0,
+      "maxWeight": 0,
+      "poses": 3930,
+      "posesWithLevel0": 0,
+      "worst": null,
+      "worstFrac": 0
+    },
+    {
+      "id": 9,
+      "urls": [
+        "./assets/ph/tex/rough_linen/rough_linen_arm_2k.jpg",
+        "./assets/ph/tex/rough_linen/rough_linen_diff_2k.jpg",
+        "./assets/ph/tex/rough_linen/rough_linen_nor_gl_2k.jpg"
+      ],
+      "size": [
+        2048,
+        2052
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 35143479,
+      "level0": 0,
+      "maxWeight": 0,
+      "poses": 3198,
+      "posesWithLevel0": 0,
+      "worst": null,
+      "worstFrac": 0
+    },
+    {
+      "id": 10,
+      "urls": [
+        "./assets/ph/tex/waffle_pique_cotton/waffle_pique_cotton_arm_1k.jpg",
+        "./assets/ph/tex/waffle_pique_cotton/waffle_pique_cotton_diff_1k.jpg",
+        "./assets/ph/tex/waffle_pique_cotton/waffle_pique_cotton_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1010
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 78897646,
+      "level0": 0,
+      "maxWeight": 0,
+      "poses": 2991,
+      "posesWithLevel0": 0,
+      "worst": null,
+      "worstFrac": 0
+    },
+    {
+      "id": 11,
+      "urls": [
+        "./assets/ph/tex/knitted_fleece/knitted_fleece_arm_1k.jpg",
+        "./assets/ph/tex/knitted_fleece/knitted_fleece_diff_1k.jpg",
+        "./assets/ph/tex/knitted_fleece/knitted_fleece_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1040
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 42433870,
+      "level0": 0,
+      "maxWeight": 0,
+      "poses": 2409,
+      "posesWithLevel0": 0,
+      "worst": null,
+      "worstFrac": 0
+    },
+    {
+      "id": 12,
+      "urls": [
+        "./assets/ph/tex/velour_velvet/velour_velvet_arm_1k.jpg",
+        "./assets/ph/tex/velour_velvet/velour_velvet_diff_1k.jpg",
+        "./assets/ph/tex/velour_velvet/velour_velvet_nor_gl_1k.jpg"
+      ],
+      "size": [
+        1024,
+        985
+      ],
+      "material": "MeshPhysicalMaterial",
+      "pixels": 4880111,
+      "level0": 0,
+      "maxWeight": 0,
+      "poses": 616,
+      "posesWithLevel0": 0,
+      "worst": null,
+      "worstFrac": 0
+    },
+    {
+      "id": 24,
+      "urls": [
+        "./assets/ph/models/hanging_picture_frame_02/textures/hanging_picture_frame_02_artwork_diff_1k.jpg",
+        "./assets/ph/models/hanging_picture_frame_02/textures/hanging_picture_frame_02_artwork_nor_gl_1k.jpg",
+        "./assets/ph/models/hanging_picture_frame_02/textures/hanging_picture_frame_02_artwork_roughness_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "hanging_picture_frame_02_artwork",
+      "pixels": 0,
+      "level0": 0,
+      "maxWeight": 0,
+      "poses": 0,
+      "posesWithLevel0": 0
+    },
+    {
+      "id": 28,
+      "urls": [
+        "./assets/ph/models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+        "./assets/ph/models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+        "./assets/ph/models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg"
+      ],
+      "size": [
+        1024,
+        1024
+      ],
+      "material": "standing_picture_frame_01_artwork",
+      "pixels": 0,
+      "level0": 0,
+      "maxWeight": 0,
+      "poses": 0,
+      "posesWithLevel0": 0
+    }
+  ]
+}
