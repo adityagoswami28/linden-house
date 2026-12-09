@@ -6,7 +6,6 @@
 // the scroll short of that point until they have all arrived (main.ts). Images decode off the main thread where
 // the browser allows, and each one is handed to `onImage` as it lands so it can be uploaded in idle time.
 import * as THREE from 'three';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 
 const BASE = `${import.meta.env.BASE_URL}assets/ph`;
@@ -39,7 +38,7 @@ export function setAnisotropy(a: number) { settings.anisotropy = a; }
 const pending: Promise<void>[] = [];
 /** resolves when every asset requested so far has loaded */
 export const allLoaded = () => Promise.all(pending);
-// keeps only completion, not the loaded value, so a sky's pixel array is not held here after it is freed
+// keeps only completion, not the loaded value, so a sky's images are not held here after they are freed
 const track = <T>(p: Promise<T>) => { pending.push(p.then(() => undefined)); return p; };
 
 /** Once a texture's pixels are on the GPU nothing reads them again, so the decoded copy (an ImageBitmap of
@@ -48,9 +47,7 @@ const track = <T>(p: Promise<T>) => { pending.push(p.then(() => undefined)); ret
 export function freeAfterUpload(t: THREE.Texture) {
   t.onUpdate = () => {
     t.onUpdate = null;
-    const img = t.image as { close?: () => void; data?: unknown } | null;
-    if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close();
-    else if (img && 'data' in img) img.data = null; // a DataTexture (sky): drop its pixel array
+    if (typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap) t.image.close();
   };
 }
 
@@ -124,7 +121,6 @@ class DeferredTextures {
   }
 }
 const gltfLoader = new GLTFLoader(geometryManager).register((parser) => new DeferredTextures(parser));
-const hdrLoader = new HDRLoader(imageManager);
 
 export interface PBR {
   map: THREE.Texture;
@@ -158,15 +154,23 @@ export function pbr(id: string, res: '1k' | '2k', metres: number): PBR {
   return { map, normalMap: load('nor_gl'), arm: load('arm'), mean };
 }
 
-/** an equirectangular sky HDRI (linear float) */
-export function hdri(id: string, res: '2k' | '4k'): Promise<THREE.DataTexture> {
-  return track(imagesMayLoad.then(() => hdrLoader.loadAsync(`${BASE}/hdri/${id}_${res}.hdr`)).then((t) => {
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.LinearSRGBColorSpace;
-    t.minFilter = t.magFilter = THREE.LinearFilter;
-    t.generateMipmaps = false;
-    return t;
-  }));
+/** A sky HDRI as the two lossless images scripts/encode-skies.ts makes of it: the RGB mantissas and the shared
+ * exponent of its RGBE texels (a 4k sky keeps only its upper half). mood.ts turns them back into linear half
+ * floats on the GPU. Rows run bottom-up, as three uploads an equirect. */
+export interface SkyPlanes { rgb: THREE.Texture; e: THREE.Texture }
+export function hdri(id: string, res: '2k' | '4k'): Promise<SkyPlanes> {
+  const plane = (kind: 'rgb' | 'e') => new Promise<THREE.Texture>((resolve, reject) => {
+    const url = `${BASE}/hdri/${id}_${res}.${kind}.webp`;
+    (surfaceBitmaps ?? imageLoader).load(url, (img: ImageBitmap | HTMLImageElement) => {
+      const t = new THREE.Texture(img);
+      t.flipY = !surfaceBitmaps; // bitmaps are flipped when decoded
+      t.minFilter = t.magFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      t.needsUpdate = true;
+      resolve(t);
+    }, undefined, (e) => reject(new Error(`failed to load ${url}: ${String(e)}`)));
+  });
+  return track(imagesMayLoad.then(() => Promise.all([plane('rgb'), plane('e')])).then(([rgb, e]) => ({ rgb, e })));
 }
 
 /** a Poly Haven glTF model: resolves with its geometry; its maps fill in later (DeferredTextures) */
