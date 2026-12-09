@@ -2,10 +2,26 @@
 
 Living log for the build described in BRIEF.md. Newest entries at the top of each section.
 
+## Texture files (2026-12-09, branch t3/compress-texture-assets)
+- The 93 texture JPEGs (surface sets and model maps, 132.2 MB) were Poly Haven's quality ~100 files. A build step (`scripts/textures.ts`, a Vite plugin using sharp) now writes to dist, for each one: `X.jpg` re-encoded, `X.half.jpg` at half width and height, and `X.min.jpg` (longest side 256 px, for an early preview). The originals in public/ are unchanged and stay the source. Outputs are cached in node_modules/.cache; a cold build adds ~10 s.
+- Downloaded texture bytes over the whole story: desktop 132.2 → 80.5 MB, phone 132.2 → 34.1 MB. Whole site: 165.5 → 113.8 MB desktop, 165.5 → 67.4 MB phone (measured in Chrome, scrolled to the end).
+- Phones load `X.half.jpg` instead of uploading the full image and halving it on the GPU (`halveUploaded`, removed). The half file is filtered as Chrome builds mip level 1 (a 2×2 box in linear light for colour maps, raw for data maps; odd sizes sampled bilinearly at the texel centre). Read back from the GPU, that matches within 1 level per channel (54–65 dB). Lanczos was 37–46 dB, so it was not used.
+- Settings: baseline JPEG (Chrome decodes it in half the time of progressive: 22 vs 46 ms for a 2k map, for 5 % more bytes), trellis, mozjpeg table 3, no chroma subsampling. Quality per kind is about the lowest that keeps every capture at ≥ 45 dB PSNR against the current build:
+  - Full files: colour 95, normal 95, AO/roughness/metal 92.
+  - Half files: 97/97/95. At the full file's settings, phone bed3 fell to 44.1 dB.
+  - A re-encode saving under 10 % keeps the original bytes. One-channel roughness maps stay one channel.
+- How the settings were found (15 poses, 1440×900 @1.75 and 430×932 @3). The reference build compared with a copy of itself scores 0 px on 3 of 4 poses (336 px, max Δ 2 on the fourth), so the differences below are real.
+  - Quality 90 everywhere gave 43.1 dB at its worst.
+  - Re-encoding one kind at a time showed what drives it. Colour maps set the PSNR on the close-up plaster wall (hall 45.5 dB alone). Normal maps set it at the reflections on the glossy parquet (p=0.75 44.2 dB alone). AO/roughness/metal maps never fell below 56.7 dB.
+  - The largest single-pixel differences (max Δ 60–120) sit on the edges of the sun patch and the window and lamp reflections on the parquet. There a 1-level change in a normal flips a pixel across a steep highlight edge. They stay at every quality tried (even q96/98/96, and with lossless half files on phones), and A and B look the same at 2× zoom. So "max Δ ≤ 2" cannot be reached by any lossy re-encode, and PSNR is the bar used.
+- Final compare against the previous build (dist-cur), max channel delta / PSNR per pose:
+  - Desktop: p=0 0/∞, p=0.3 3/71.6, p=0.4 42/58.0, p=0.5 21/57.0, p=0.6 9/52.5, p=0.75 79/45.8, p=0.9 70/51.8, p=1 121/50.8, living 51/52.1, hall 68/45.9, bed2 99/49.5, bed3 70/47.3, bath 22/54.6, ensuite 15/52.0, master 93/52.4.
+  - Phone: p=0 0/∞, p=0.3 5/57.6, p=0.4 34/54.9, p=0.5 25/53.9, p=0.6 9/55.8, p=0.75 62/48.6, p=0.9 36/50.0, p=1 87/51.2, living 9/56.9, hall 45/47.5, bed2 55/50.0, bed3 43/45.9, bath 6/53.5, ensuite 7/54.1, master 101/47.5.
+
 ## Phone memory (2026-12-09, branch phone-memory)
 - iPhones showed "A problem repeatedly occurred" (out of memory). Two fixes, tested on the owner's iPhone over Wi-Fi: no crash.
   - Each decoded image is freed once it is on the GPU (`freeAfterUpload`): pixel-identical, about 1 GB less page memory at phone size.
-  - On phones every image keeps only its half-size mip chain (`halveUploaded`), the owner's choice after a side-by-side: overhead views identical, close-up floors slightly softer. Browser total at 440×956: 4.08 → 2.02 GB.
+  - On phones every image keeps only its half-size mip chain (then `halveUploaded` on the GPU; since replaced by half-size files from the build, see Texture files), the owner's choice after a side-by-side: overhead views identical, close-up floors slightly softer. Browser total at 440×956: 4.08 → 2.02 GB.
 - `scripts/mip-audit.ts` measures which mip level of each image a screen size ever samples (artifacts/mip-audit-*.json).
 - A restored WebGL context reloads the page once, since images keep no CPU copy.
 

@@ -8,7 +8,7 @@ import { derive } from './plan/derive';
 import { along, dot, scale, sub } from './plan/geom';
 import { planHeadingToYaw, planToWorld, worldDirToPlan, worldToPlan } from './plan/axes';
 import { topViewFrame } from './plan/svg';
-import { allLoaded, geometryManager, halveUploaded, imageManager, MOODS, onImage, onProgress, setAnisotropy, startImages } from './scene/assets';
+import { allLoaded, geometryManager, imageManager, MOODS, onImage, onProgress, setAnisotropy, startImages } from './scene/assets';
 import { buildScene } from './scene/build';
 import { inkUniforms, PAPER_CSS } from './scene/ink';
 import { cloudAt } from './scene/life';
@@ -72,7 +72,7 @@ const models = topView ? new Map() : await loadModels();
   const queue: THREE.Texture[] = [];
   const idle = (cb: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(cb, { timeout: 400 }); else setTimeout(cb, 40); };
   let busy = false;
-  const pump = () => { const t = queue.shift(); if (!t) { busy = false; return; } renderer.initTexture(t); halveUploaded(renderer); idle(pump); };
+  const pump = () => { const t = queue.shift(); if (!t) { busy = false; return; } renderer.initTexture(t); idle(pump); };
   onImage((t) => { queue.push(t); if (!busy) { busy = true; idle(pump); } });
   if (!topView) startImages();
 }
@@ -162,7 +162,6 @@ function render() {
   shafts.uniforms.uPx.value = renderer.getPixelRatio() * innerHeight / 900;
   renderer.info.reset();
   if (!post.render()) renderer.render(scene, camera);
-  halveUploaded(renderer); // textures a render just uploaded (phones only)
 }
 
 function resize() {

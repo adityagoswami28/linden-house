@@ -1,10 +1,10 @@
 // CC0 Poly Haven assets stored in the repo (public/assets/ph, fetched by scripts/fetch-assets.mjs).
 // Loading comes in two stages. The drawing needs only geometry: the furniture models' meshes (~8 MB), so the
-// plan is on screen as soon as those are in. Every image (surface sets, the models' own maps, the skies,
-// ~150 MB) streams in behind it through a second manager, starting once the geometry is in so the two never
-// share the connection; nothing shows those until the drawing turns to colour, and boot holds the scroll
-// short of that point until they have all arrived (main.ts). Images decode off the main thread where the
-// browser allows, and each one is handed to `onImage` as it lands so it can be uploaded in idle time.
+// plan is on screen as soon as those are in. Every image (surface sets, the models' own maps, the skies; ~105 MB
+// as built, ~60 MB on a phone) streams in behind it through a second manager, starting once the geometry is in
+// so the two never share the connection; nothing shows those until the drawing turns to colour, and boot holds
+// the scroll short of that point until they have all arrived (main.ts). Images decode off the main thread where
+// the browser allows, and each one is handed to `onImage` as it lands so it can be uploaded in idle time.
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
@@ -51,53 +51,18 @@ export function freeAfterUpload(t: THREE.Texture) {
     const img = t.image as { close?: () => void; data?: unknown } | null;
     if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close();
     else if (img && 'data' in img) img.data = null; // a DataTexture (sky): drop its pixel array
-    if (keepsHalf(t)) halveQueue.push(t);
   };
 }
 
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 /** a phone, whichever way up (every iPhone, including the 440 × 956 Pro Max; not iPads, whose short side is 744+) */
 const phone = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 700;
-// ?half=1 / ?half=0 force the phone behaviour on or off (for checks on a desktop)
-const half = params.get('half'), halving = half === null ? phone : half !== '0';
-/** every loaded image (surfaces and model maps; not the sky, which has no url) is kept at half size on a phone */
-const keepsHalf = (t: THREE.Texture) => halving && !!t.userData.url && !!t.userData.size;
-const halveQueue: THREE.Texture[] = [];
-
-/** On a phone, drop the full-size level of each image once it is on the GPU: levels 1 and below are copied bit
- * for bit into a texture half as wide and high (a quarter of the memory) and the original is deleted. Overhead
- * views look the same; close-up surfaces, mostly floors near the camera, are slightly softer. That trade was
- * chosen (2026-12-08) to stop iPhones running out of memory. Runs between frames, never inside a render. */
-export function halveUploaded(renderer: THREE.WebGLRenderer) {
-  if (!halveQueue.length) return;
-  const gl = renderer.getContext() as WebGL2RenderingContext;
-  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-  const read = gl.createFramebuffer();
-  for (const t of halveQueue.splice(0)) {
-    const props = renderer.properties.get(t) as { __webglTexture?: WebGLTexture };
-    const src = props.__webglTexture, [w, h] = (t.userData.size ?? [0, 0]) as [number, number];
-    if (!src || !w) continue;
-    const levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
-    if (levels < 2) continue;
-    gl.bindTexture(gl.TEXTURE_2D, src);
-    const param = (k: number) => gl.getTexParameter(gl.TEXTURE_2D, k) as number;
-    const keep = [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, ...(aniso ? [aniso.TEXTURE_MAX_ANISOTROPY_EXT] : [])].map((k) => [k, param(k)]);
-    const dst = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, dst);
-    gl.texStorage2D(gl.TEXTURE_2D, levels - 1, t.colorSpace === THREE.SRGBColorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8, Math.max(1, w >> 1), Math.max(1, h >> 1));
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
-    for (let L = 1; L < levels; L++) {
-      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, src, L);
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, L - 1, 0, 0, 0, 0, Math.max(1, w >> L), Math.max(1, h >> L));
-    }
-    for (const [k, v] of keep) if (k === aniso?.TEXTURE_MAX_ANISOTROPY_EXT) gl.texParameterf(gl.TEXTURE_2D, k, v); else gl.texParameteri(gl.TEXTURE_2D, k, v);
-    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    gl.deleteTexture(src);
-    props.__webglTexture = dst; // three binds this from now on (the texture's version is already uploaded)
-  }
-  gl.deleteFramebuffer(read);
-  renderer.resetState(); // three's cache of GL bindings no longer matches what was bound above
-}
+/** On a phone every image is loaded at half width and height (X.half.jpg, made by the build: scripts/textures.ts),
+ * a quarter of the download and of the memory. It is filtered as the GPU makes mip level 1, so the phone shows the
+ * same levels 1 and below as from the full image. Overhead views look the same; close-up surfaces, mostly floors
+ * near the camera, are slightly softer. That trade was chosen (2026-12-08) to stop iPhones running out of memory.
+ * ?half=1 / ?half=0 force the phone behaviour on or off (for checks on a desktop). */
+const half = params.get('half') === null ? phone : params.get('half') !== '0';
 
 /** let the image stage start (call once the geometry is in) */
 export let startImages!: () => void;
@@ -108,8 +73,8 @@ let imageArrived: (t: THREE.Texture) => void = () => {};
 export function onImage(cb: (t: THREE.Texture) => void) { imageArrived = cb; }
 
 /** a texture whose image loads after the geometry stage */
-function deferred(url: string, bitmaps: THREE.ImageBitmapLoader | null, then?: (t: THREE.Texture) => void) {
-  const t = new THREE.Texture();
+function deferred(full: string, bitmaps: THREE.ImageBitmapLoader | null, then?: (t: THREE.Texture) => void) {
+  const t = new THREE.Texture(), url = half ? full.replace(/\.jpg$/, '.half.jpg') : full;
   t.userData.url = url; // which file it came from (debug tools read it)
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = settings.anisotropy;

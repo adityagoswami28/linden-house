@@ -6,7 +6,7 @@ A single static page. It opens on the finished ink floor plan of a three-bedroom
 2. Materials and light sweep across the line drawing; the lawn and the trees grow in where their symbols were.
 3. You arrive in the living room and can walk around.
 
-Loading is staged. The plan needs only geometry (~10 MB with the page), so it is on screen in a few seconds; the images (~155 MB of surface sets, model maps and skies) stream in behind it and are uploaded in idle time. Until they are all in, the page ends just before the drawing turns to colour, with a small progress bar there, so no surface is ever shown without its texture.
+Loading is staged. The plan needs only geometry (~10 MB with the page), so it is on screen in a few seconds; the images (surface sets, model maps and skies: ~105 MB, or ~60 MB on a phone, which loads every texture at half size) stream in behind it and are uploaded in idle time. Until they are all in, the page ends just before the drawing turns to colour, with a small progress bar there, so no surface is ever shown without its texture.
 
 The plan on screen is the 3D model itself, seen from above through a long lens. Every wall, door, window and piece of furniture is generated from `data/plan.json` (in metres), so the model is to the scale of the drawing.
 
@@ -15,7 +15,7 @@ The plan on screen is the 3D model itself, seen from above through a long lens. 
 ```sh
 npm install
 npm run dev       # http://localhost:5173
-npm run build     # static site in dist/ (any static host works)
+npm run build     # static site in dist/ (any static host works); textures re-encoded on the way, cached
 npm run verify    # build, capture screenshots, print the 9-row check table; exits 0 only if every row passes
 ```
 
@@ -45,10 +45,10 @@ You collide with walls, furniture and closed doors, and you pass through the ope
 - `src/ui/story.ts`: chapter cards, the room card while walking and the opening title (GSAP).
 - `src/rig.ts`: the scroll camera (long-lens aerial, tilt, descent, walk handoff) and the story-time warp.
 - `src/walk/`: first-person controller and collision.
-- `scripts/`: capture and verify; `scripts/make-plan.py` writes `data/plan.json` (geometry as numbers; the printed room sizes are filled from a first `derive()` run, then frozen).
+- `scripts/`: capture and verify; `scripts/textures.ts` is the build step that re-encodes the texture images and makes their half-size and preview copies; `scripts/make-plan.py` writes `data/plan.json` (geometry as numbers; the printed room sizes are filled from a first `derive()` run, then frozen).
 
 ## Stack
-three.js 0.187.0 (WebGLRenderer), GSAP 3.15.1 (interface motion), Lenis 1.3.27 (smooth scrolling), TypeScript and Vite. No backend. Textures, skies and furniture models are CC0 from Poly Haven and stored in `public/assets/ph` (listed in ASSETS.md; `node scripts/fetch-assets.mjs` re-downloads them). Everything else is generated in code. Fonts are system stacks.
+three.js 0.187.0 (WebGLRenderer), GSAP 3.15.1 (interface motion), Lenis 1.3.27 (smooth scrolling), TypeScript and Vite. No backend. Textures, skies and furniture models are CC0 from Poly Haven and stored in `public/assets/ph` (listed in ASSETS.md; `node scripts/fetch-assets.mjs` re-downloads them). The build re-encodes the textures with sharp; the originals stay the source. Everything else is generated in code. Fonts are system stacks.
 
 ## Credits
 Two existing sites do the plan-to-eye-level scroll, and I studied both for how they work. I did not copy their code or their houses; this house, its plan and this code are original.
