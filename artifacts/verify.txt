@@ -1,4 +1,4 @@
-npm run verify — 2026-12-09T07:07:32Z — 439 s
+npm run verify — 2026-12-09T08:51:49Z — 436 s
  Row           │ Res. │ Detail
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
  Plan data     │ PASS │ 23 walls, 7 rooms; areas tile 149.76 m²; sizes match print; 5 chains add up
@@ -9,6 +9,6 @@ npm run verify — 2026-12-09T07:07:32Z — 439 s
  Screenshots   │ PASS │ 39 captures saved and non-blank (min contrast σ 35.2)
  Continuity    │ PASS │ 200 steps × 2 sizes, no jumps; desktop: max turn 2.01°, lens 1.17°, screen 3.1%; phone: max turn 2.05°, lens 0.79°, screen 2.2%; never inside a wall
  Walk test     │ PASS │ 83.8 m from the front door through open_hall_living, door_bed2, door_bed3, door_bath, door_master, door_ensuite into hall, living, bed2, bed3, bath, master, ensuite and back; closest approach 32.1 cm; 7 wall pushes held ≥ 25 cm; slides along walls
- Health        │ PASS │ 0 console errors; tsc and vite build pass; max 220 draw calls / 2,189,959 triangles (budget 300 / 2,500,000); Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version
+ Health        │ PASS │ 0 console errors; tsc and vite build pass; max 219 draw calls / 2,189,958 triangles (budget 300 / 2,500,000); Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version
 ───────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────────────────────
  ALL 9 ROWS PASS
