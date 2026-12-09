@@ -25,7 +25,7 @@ export const T = {
   walk: [0.477, 1.0] as const,
   walkButton: 0.961,
 };
-/** story time from which the scene shows colour, and so needs every texture and the sky loaded */
+/** story time from which the scene shows colour, and so needs the sky and textures loaded (scene/detail.ts says how finely) */
 export const COLOUR_FROM = T.scan[0];
 
 /** the walk-in camera: heading keys (degrees, plan, CCW from east) and pitch keys (degrees) against story time */

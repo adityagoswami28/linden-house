@@ -1,10 +1,11 @@
 // CC0 Poly Haven assets stored in the repo (public/assets/ph, fetched by scripts/fetch-assets.mjs).
-// Loading comes in two stages. The drawing needs only geometry: the furniture models' meshes (~8 MB), so the
-// plan is on screen as soon as those are in. Every image (surface sets, the models' own maps, the skies; ~105 MB
-// as built, ~60 MB on a phone) streams in behind it through a second manager, starting once the geometry is in
-// so the two never share the connection; nothing shows those until the drawing turns to colour, and boot holds
-// the scroll short of that point until they have all arrived (main.ts). Images decode off the main thread where
-// the browser allows, and each one is handed to `onImage` as it lands so it can be uploaded in idle time.
+// Loading comes in stages. The drawing needs only geometry: the furniture models' meshes (~8 MB), so the
+// plan is on screen as soon as those are in. Every image (surface sets, the models' own maps, the skies)
+// streams in behind it, starting once the geometry is in so the two never share the connection: first a
+// small preview of every surface image, then the sky, then the full images (half size on a phone) in the order
+// the story needs their detail. main.ts holds the scroll at the last point where every surface is shown at full detail
+// (data/detail.json says which detail each pose needs). Each image is handed to `onImage` as it lands so it
+// can be uploaded in idle time.
 import * as THREE from 'three';
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -12,8 +13,8 @@ const BASE = `${import.meta.env.BASE_URL}assets/ph`;
 
 /** the furniture models' glTF and binary geometry */
 export const geometryManager = new THREE.LoadingManager();
-/** every image: surface sets, the models' maps, the skies */
-export const imageManager = new THREE.LoadingManager();
+/** the skies, and images decoded as <img> where image bitmaps are unreliable (streams fetch the rest) */
+const imageManager = new THREE.LoadingManager();
 /** progress 0..1 across everything a manager has been asked for */
 export function onProgress(m: THREE.LoadingManager, cb: (f: number) => void) {
   m.onProgress = (_url, loaded, total) => cb(total ? loaded / total : 1);
@@ -29,7 +30,7 @@ const bitmapsOK = (() => {
 })();
 // surface sets: decoded exactly as TextureLoader would upload them (flipped, not premultiplied, no colour
 // conversion; three uploads these sets with conversion off), because WebGL ignores those flags for bitmaps
-const surfaceBitmaps = bitmapsOK ? new THREE.ImageBitmapLoader(imageManager).setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null;
+const surfaceDecode: ImageBitmapOptions | null = bitmapsOK ? { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } : null;
 const imageLoader = new THREE.ImageLoader(imageManager);
 
 const settings = { anisotropy: 8 };
@@ -38,7 +39,7 @@ export function setAnisotropy(a: number) { settings.anisotropy = a; }
 const pending: Promise<void>[] = [];
 /** resolves when every asset requested so far has loaded */
 export const allLoaded = () => Promise.all(pending);
-// keeps only completion, not the loaded value, so a sky's images are not held here after they are freed
+// keeps only completion, not the loaded value, so a sky's pixel array is not held here after it is freed
 const track = <T>(p: Promise<T>) => { pending.push(p.then(() => undefined)); return p; };
 
 /** Once a texture's pixels are on the GPU nothing reads them again, so the decoded copy (an ImageBitmap of
@@ -61,25 +62,101 @@ const phone = typeof screen !== 'undefined' && Math.min(screen.width, screen.hei
  * ?half=1 / ?half=0 force the phone behaviour on or off (for checks on a desktop). */
 const half = params.get('half') === null ? phone : params.get('half') !== '0';
 
-/** let the image stage start (call once the geometry is in) */
-export let startImages!: () => void;
-const imagesMayLoad = new Promise<void>((r) => (startImages = r));
+/** One image of a surface set or a model. On a normal visit its preview (the same picture at 256 px on its
+ * longer side, made at build time) arrives first and its full image later; captures load only the full one. */
+export interface Stream {
+  /** the full image's url, and its path under assets/ph (the key in data/detail.json) */
+  readonly url: string;
+  readonly key: string;
+  readonly texture: THREE.Texture;
+  /** decoding as the stock loaders do it (null: an <img>, where image bitmaps are unreliable) */
+  readonly decode: ImageBitmapOptions | null;
+  readonly then?: (t: THREE.Texture) => void;
+  /** longer side of the image the texture holds (0: none yet), and whether that is the full image */
+  size: number;
+  final: boolean;
+  /** bytes of the request in flight (total 0 while unknown) */
+  loaded: number;
+  total: number;
+  arrived: () => void;
+  failed: (e: Error) => void;
+}
+export const streams: Stream[] = [];
+/** the sky files requested so far, with their progress */
+export const skyLoads: { loaded: number; total: number; done: boolean }[] = [];
+
+/** where an image's preview is (written next to it by the build) */
+const previewUrl = (url: string) => url.replace(/\.jpg$/, '.min.jpg');
+/** where an image's full version is: on a phone, its half-size copy */
+const fullUrl = (url: string) => (half ? url.replace(/\.jpg$/, '.half.jpg') : url);
+/** full images in flight at once: enough to keep the line busy, few enough that the first needed comes first */
+const FULLS_AT_ONCE = 3;
+
+export interface ImageStage {
+  /** fetch the previews first (a normal visit) or only the full images (captures) */
+  previews: boolean;
+  /** sort key: full images are fetched in increasing order */
+  order: (s: Stream) => number;
+  /** full images wait for this (the sky), so they do not share the line with it */
+  fullsAfter: Promise<unknown>;
+}
+let begin!: (o: ImageStage) => void;
+const stage = new Promise<ImageStage>((r) => (begin = r));
+/** let the image stage start (call once the geometry is in and the scene is built) */
+export function startImages(o: ImageStage) { begin(o); }
+/** resolves when every preview is in (or failed: that image then waits for its full version) */
+export const previewsIn = stage.then(async (o) => {
+  if (o.previews) await Promise.all(streams.map((s) => fetchInto(s, previewUrl(s.url), false).catch(() => {})));
+});
+stage.then(async (o) => {
+  await Promise.all([previewsIn, o.fullsAfter]);
+  const queue = streams.map((s, i) => ({ s, k: o.order(s), i })).sort((a, b) => a.k - b.k || a.i - b.i).map((e) => e.s);
+  const worker = async () => {
+    for (let s = queue.shift(); s; s = queue.shift()) await fetchInto(s, fullUrl(s.url), true).then(s.arrived, (e) => s.failed(new Error(`failed to load ${s.url}: ${String(e)}`)));
+  };
+  await Promise.all(Array.from({ length: FULLS_AT_ONCE }, worker));
+});
+
+/** fetch and decode an image as ImageBitmapLoader would, counting its bytes as they come */
+async function fetchBitmap(url: string, options: ImageBitmapOptions, s: Stream) {
+  const res = await fetch(url, { credentials: 'same-origin' });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  s.total = Number(res.headers.get('content-length')) || 0;
+  const parts: Uint8Array[] = [], reader = res.body.getReader();
+  for (let r = await reader.read(); !r.done; r = await reader.read()) { parts.push(r.value); s.loaded += r.value.length; }
+  return createImageBitmap(new Blob(parts as BlobPart[], { type: res.headers.get('content-type') ?? '' }), { ...options, colorSpaceConversion: 'none' });
+}
+
+/** put a fetched image into its texture; a full image replaces the preview (a new GPU texture, its size differs) */
+async function fetchInto(s: Stream, url: string, final: boolean) {
+  s.loaded = s.total = 0;
+  const img: ImageBitmap | HTMLImageElement = await (s.decode ? fetchBitmap(url, s.decode, s) : imageLoader.loadAsync(url));
+  const t = s.texture;
+  if (s.size) {
+    (t.image as { close?: () => void }).close?.(); // the preview's pixels, if not already freed at upload
+    t.dispose(); // frees the preview on the GPU; the next upload allocates at the new size
+    t.source = new THREE.TextureSource(img);
+  } else t.image = img;
+  t.needsUpdate = true;
+  s.size = Math.max(img.width, img.height);
+  s.final = final;
+  s.then?.(t);
+  if (final) t.userData.size = [img.width, img.height]; // kept: the image itself is emptied after upload
+  freeAfterUpload(t); imageArrived(t);
+}
 
 let imageArrived: (t: THREE.Texture) => void = () => {};
 /** called with each texture whose pixels have just arrived */
 export function onImage(cb: (t: THREE.Texture) => void) { imageArrived = cb; }
 
 /** a texture whose image loads after the geometry stage */
-function deferred(full: string, bitmaps: THREE.ImageBitmapLoader | null, then?: (t: THREE.Texture) => void) {
-  const t = new THREE.Texture(), url = half ? full.replace(/\.jpg$/, '.half.jpg') : full;
+function deferred(url: string, decode: ImageBitmapOptions | null, then?: (t: THREE.Texture) => void) {
+  const t = new THREE.Texture();
   t.userData.url = url; // which file it came from (debug tools read it)
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = settings.anisotropy;
-  track(new Promise<void>((resolve, reject) => imagesMayLoad.then(() => (bitmaps ?? imageLoader).load(url, (img: ImageBitmap | HTMLImageElement) => {
-    t.image = img; t.needsUpdate = true; then?.(t);
-    t.userData.size = [img.width, img.height]; // kept: the image itself is emptied after upload
-    freeAfterUpload(t); imageArrived(t); resolve();
-  }, undefined, (e) => reject(new Error(`failed to load ${url}: ${String(e)}`))))));
+  const key = url.slice(url.indexOf('assets/ph/') + 'assets/ph/'.length);
+  track(new Promise<void>((arrived, failed) => streams.push({ url, key, texture: t, decode, then, size: 0, final: false, loaded: 0, total: 0, arrived, failed })));
   return t;
 }
 
@@ -95,10 +172,10 @@ const GL_WRAPS: Record<number, THREE.Wrapping> = { 33071: THREE.ClampToEdgeWrapp
 class DeferredTextures {
   readonly name = 'deferred_textures';
   private cache = new Map<string, THREE.Texture>();
-  private bitmaps: THREE.ImageBitmapLoader | null;
+  private decode: ImageBitmapOptions | null;
   constructor(private parser: GLTFParser) {
     // GLTFLoader decodes with ImageBitmapLoader (default options) where the browser allows; follow its choice
-    this.bitmaps = (parser as any).textureLoader?.isImageBitmapLoader ? new THREE.ImageBitmapLoader(imageManager) : null;
+    this.decode = (parser as any).textureLoader?.isImageBitmapLoader ? { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } : null;
   }
   loadTexture(index: number): Promise<THREE.Texture> | null {
     const json = this.parser.json, def = json.textures[index], src = json.images?.[def.source];
@@ -106,7 +183,7 @@ class DeferredTextures {
     const key = `${src.uri}:${def.sampler}`;
     let t = this.cache.get(key);
     if (!t) {
-      t = deferred(THREE.LoaderUtils.resolveURL(src.uri, this.parser.options.path), this.bitmaps);
+      t = deferred(THREE.LoaderUtils.resolveURL(src.uri, this.parser.options.path), this.decode);
       const sm = json.samplers?.[def.sampler] ?? {};
       t.flipY = false;
       t.name = def.name || src.name || src.uri;
@@ -135,8 +212,8 @@ export interface PBR {
 export function pbr(id: string, res: '1k' | '2k', metres: number): PBR {
   const mean = { value: 0.5 };
   const load = (kind: string, then?: (t: THREE.Texture) => void) => {
-    const t = deferred(`${BASE}/tex/${id}/${id}_${kind}_${res}.jpg`, surfaceBitmaps, then);
-    if (surfaceBitmaps) t.flipY = false; // already flipped when decoded
+    const t = deferred(`${BASE}/tex/${id}/${id}_${kind}_${res}.jpg`, surfaceDecode, then);
+    if (surfaceDecode) t.flipY = false; // already flipped when decoded
     t.colorSpace = kind === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.repeat.setScalar(1 / metres);
     return t;
@@ -156,21 +233,31 @@ export function pbr(id: string, res: '1k' | '2k', metres: number): PBR {
 
 /** A sky HDRI as the two lossless images scripts/encode-skies.ts makes of it: the RGB mantissas and the shared
  * exponent of its RGBE texels (a 4k sky keeps only its upper half). mood.ts turns them back into linear half
- * floats on the GPU. Rows run bottom-up, as three uploads an equirect. */
+ * floats on the GPU. Rows run bottom-up, as three uploads an equirect. Fetched after the previews, which are
+ * small and let the story start, with their bytes counted for the gate's bar. */
 export interface SkyPlanes { rgb: THREE.Texture; e: THREE.Texture }
 export function hdri(id: string, res: '2k' | '4k'): Promise<SkyPlanes> {
-  const plane = (kind: 'rgb' | 'e') => new Promise<THREE.Texture>((resolve, reject) => {
-    const url = `${BASE}/hdri/${id}_${res}.${kind}.webp`;
-    (surfaceBitmaps ?? imageLoader).load(url, (img: ImageBitmap | HTMLImageElement) => {
-      const t = new THREE.Texture(img);
-      t.flipY = !surfaceBitmaps; // bitmaps are flipped when decoded
-      t.minFilter = t.magFilter = THREE.NearestFilter;
-      t.generateMipmaps = false;
-      t.needsUpdate = true;
-      resolve(t);
-    }, undefined, (e) => reject(new Error(`failed to load ${url}: ${String(e)}`)));
-  });
-  return track(imagesMayLoad.then(() => Promise.all([plane('rgb'), plane('e')])).then(([rgb, e]) => ({ rgb, e })));
+  const plane = async (kind: 'rgb' | 'e') => {
+    const url = `${BASE}/hdri/${id}_${res}.${kind}.webp`, load = { loaded: 0, total: 0, done: false };
+    skyLoads.push(load);
+    let img: ImageBitmap | HTMLImageElement;
+    if (surfaceDecode) {
+      const res = await fetch(url, { credentials: 'same-origin' });
+      if (!res.ok || !res.body) throw new Error(`failed to load ${url}: HTTP ${res.status}`);
+      load.total = Number(res.headers.get('content-length')) || 0;
+      const parts: Uint8Array[] = [], reader = res.body.getReader();
+      for (let r = await reader.read(); !r.done; r = await reader.read()) { parts.push(r.value); load.loaded += r.value.length; }
+      img = await createImageBitmap(new Blob(parts as BlobPart[], { type: 'image/webp' }), surfaceDecode);
+    } else img = await imageLoader.loadAsync(url);
+    load.done = true;
+    const t = new THREE.Texture(img);
+    t.flipY = !surfaceDecode; // bitmaps are flipped when decoded
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  };
+  return track(previewsIn.then(() => Promise.all([plane('rgb'), plane('e')])).then(([rgb, e]) => ({ rgb, e })));
 }
 
 /** a Poly Haven glTF model: resolves with its geometry; its maps fill in later (DeferredTextures) */

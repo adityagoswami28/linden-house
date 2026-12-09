@@ -203,6 +203,7 @@ ${opts.water ? `{ // sum of travelling ripples, world xz; slope -> normal
 #include <dithering_fragment>`);
   };
   mat.customProgramCacheKey = () => key;
+  mat.userData.inkReveal = opts.outdoor ? 'sky' : 'sweep'; // when its colour shows (scripts/mip-audit.ts reads it)
   return mat;
 }
 
