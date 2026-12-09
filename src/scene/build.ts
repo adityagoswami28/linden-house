@@ -145,7 +145,10 @@ function lumpy(src: THREE.BufferGeometry, amp: number, freq: number): THREE.Buff
 // ---------------------------------------------------------------- sky
 /** The visible sky is the same HDRI that lights the scene, sampled with the same rotation, then tone mapped
  * like every other material; below the horizon it fades to a warm hazy ground. uSky blends it in from paper.
- * uSkyMap holds only the upper hemisphere (equirect v 0.5..1 as 0..1), the only part this ever samples. */
+ * uSkyMap holds only the upper hemisphere (equirect v 0.5..1 as 0..1), the only part this ever samples.
+ * It sits on the far plane and is drawn after every other opaque object, so the depth test runs its shader only
+ * where nothing else covers the screen (all of it is opaque and writes depth, so the picture is the same as
+ * painting the sky first). */
 function makeSky() {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
@@ -153,7 +156,7 @@ function makeSky() {
       uSkyMap: { value: null as THREE.Texture | null }, uSkyRot: { value: new THREE.Matrix3() }, uSkyExposure: { value: 1 },
       ...inkUniforms,
     },
-    vertexShader: /* glsl */ `varying vec2 vNdc; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, 0.99999, 1.0); }`,
+    vertexShader: /* glsl */ `varying vec2 vNdc; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       ${DISPLAY_GLSL}
       uniform mat4 uInvVP; uniform vec3 uCamPos; uniform float uSky; uniform vec3 uPaper;
@@ -174,13 +177,12 @@ function makeSky() {
         gl_FragColor = vec4(mix(uPaper, c, uSky), 1.0);
       }`,
     depthWrite: false,
-    depthTest: false,
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const m = new THREE.Mesh(g, mat);
   m.frustumCulled = false;
-  m.renderOrder = -1000;
+  m.renderOrder = 1000; // last of the opaque objects (see-through ones are sorted after all of them)
   m.userData.noAO = true;
   return m;
 }

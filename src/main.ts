@@ -79,7 +79,9 @@ function recover() {
 canvas.addEventListener('webglcontextrestored', recover);
 // a context that does not come back (some phones never restore it) is treated the same, a moment later
 canvas.addEventListener('webglcontextlost', () => setTimeout(() => { if (renderer.getContext().isContextLost()) recover(); }, reloaded() ? 0 : 3000));
-const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, Math.min(innerWidth, innerHeight) < 700 ? 1.5 : 1.75);
+/** ?pr=1.25 (a trade for the owner to judge): a lower cap than 1.5 on phones / 1.75 elsewhere, fewer pixels to shade */
+const prCap = Number(params.get('pr')) || 0;
+const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, prCap || (Math.min(innerWidth, innerHeight) < 700 ? 1.5 : 1.75));
 
 // the models' geometry is needed to build the scene (their maps are not), so the loader shows its progress
 onProgress(geometryManager, (f) => { $('#loader .bar').style.transform = `scaleX(${f})`; });
@@ -98,7 +100,7 @@ scene.add(...shafts.objects);
 
 const camera = new THREE.PerspectiveCamera(2, innerWidth / innerHeight, 1, 1000);
 camera.rotation.order = 'YXZ';
-const post = makePost(renderer, scene, camera, built.cutPlane);
+const post = makePost(renderer, scene, camera, built.cutPlane, { aoHalf: params.get('ao') === 'half' });
 let moodKey = MOODS[params.get('mood') ?? ''] ? params.get('mood')! : 'golden';
 let mood = MOODS[moodKey];
 if (!topView) placeholderEnvironment(renderer, built);
@@ -403,6 +405,7 @@ function show(v: number) {
 
 // ---------------------------------------------------------------- loop
 const timer = new THREE.Timer();
+const lastWalkView = new THREE.Matrix4();
 timer.connect(document);
 function frame(ts?: number) {
   if (fallbackShown()) return; // the film is up: stop drawing
@@ -422,7 +425,9 @@ function frame(ts?: number) {
     walker.step(dt, walkInput());
     story.walkAt(walker.x, walker.y);
     applyWalkCamera();
-    render();
+    camera.updateMatrixWorld();
+    // with the clock stopped (reduced motion) a still camera sees a still picture
+    if (fixedTime === null || needsRender || !camera.matrixWorld.equals(lastWalkView)) { render(); lastWalkView.copy(camera.matrixWorld); needsRender = false; }
   } else if (mode === 'toScroll' && tween) {
     tween.t = Math.min(1, tween.t + dt / 1.2);
     const e = ss(0, 1, tween.t);
@@ -503,8 +508,8 @@ let resolveReady!: () => void;
     walkStep(dt: number, forward: number, right: number) { walker.step(dt, { forward, right }); },
     walkFace(headingDeg: number) { walker.heading = (headingDeg * Math.PI) / 180; },
     walkPose: () => ({ x: walker.x, y: walker.y, clearance: walker.clearance() }),
-    /** the live scene objects, for measuring tools (scripts/mip-audit.ts) */
-    internals: () => ({ THREE, scene, camera, renderer, inkUniforms }),
+    /** the live scene objects, for measuring tools (scripts/mip-audit.ts, scripts/frame-cost.ts) */
+    internals: () => ({ THREE, scene, camera, renderer, inkUniforms, composer: post.composer }),
   },
 };
 

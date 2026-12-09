@@ -2,6 +2,32 @@
 
 Living log for the build described in BRIEF.md. Newest entries at the top of each section.
 
+## Frame cost (2026-12-09, branch t3/optimize-frame-render-cost)
+- `scripts/frame-cost.ts` times synchronous frames (render, then a 1-pixel readPixels) over 41 scroll poses and
+  the 7 room views at phone (430×932 @3) and desktop (1440×900 @1.75) size; `--parts` leaves out one part at a
+  time. Headless Chrome on an M4 Pro (the same tile-based GPU family as iPhones), live clock, medians.
+- Where a colour frame's time goes (baseline, phone / desktop): AO 30 / 26 %, bloom 20 / 11 %, shadow-map redraw
+  10 / 9 %, finish 4 / 2 %, all post 49 / 47 %; the rest is the scene.
+- On by default, every one pixel-identical to the previous build (0 px differ in all 15 poses, phone and desktop):
+  - The post buffer that AO, bloom and finish write is single-sampled and has no depth; the AO is laid over the
+    frame in one pass instead of three's copy-then-multiply. Colour frames −7 % (phone) / −9 % (desktop);
+    ≈ 43 MB less GPU memory at phone size, ≈ 190 MB at desktop size.
+  - The sky is drawn last of the opaque objects, depth-tested on the far plane, so its shader runs only where
+    nothing covers it. −1 to −3 % here (Apple GPUs already skip hidden opaque pixels); GPUs without that gain more.
+  - Surfaces skip their lighting where the drawing covers them completely (ink mix k = 1). Plan frames 12.8 → 4.2
+    ms (phone), 38.4 → 4.5 ms (desktop); colour frames a further −8 / −7 % (trees not grown in yet, the sweep).
+  - Walking with the clock stopped (reduced motion) no longer redraws a still view every frame.
+  - Total, old → new: plan 13.0 → 4.2 ms, colour 14.4 → 12.3, walk 14.2 → 13.0 (phone); plan 39.0 → 4.5,
+    colour 50.6 → 42.5, walk 51.3 → 45.8 (desktop).
+- Off unless asked for (each looks different; for the owner to judge on a side-by-side):
+  - `?ao=half`: AO and its denoise at half resolution, depth-aware upsample from full-size depth. Colour −7 %
+    / −14 %, walk −6 % / −14 % (phone / desktop). Differences sit along silhouettes and thin objects (AO halos):
+    38.5-47 dB per pose, max channel delta up to 158.
+  - `?pr=1.25`: a lower pixel-ratio cap. Colour −18 % / −45 %, walk −23 % / −46 %. Visibly softer, the plan's
+    line art most: 30-41 dB per pose.
+- Not changed: the shadow map is still redrawn every colour frame (the trees' shadows move); nothing in the colour
+  stage is ever still (wind, water, dust, grain), so it keeps rendering every frame.
+
 ## Repeat visits, fallback film, fps readout (2026-12-09, branch t3/offline-fallback-fps)
 - Service worker (`src/sw.js`, written into `dist/` by `scripts/sw-plugin.ts` with a content hash of every
   file under `assets/` and of `index.html`; registered from the built page's head, never in `npm run dev`).

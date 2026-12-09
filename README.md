@@ -33,6 +33,12 @@ Debug URLs:
 - `?fallback=1` shows the no-WebGL fallback.
 - `window.__app.state()` reports the camera and render stats.
 
+Speed trades, off unless asked for (each changes the picture; see PROGRESS.md "Frame cost"):
+- `?ao=half` computes ambient occlusion at half resolution.
+- `?pr=1.25` caps the pixel ratio lower than the default 1.5 on phones and 1.75 elsewhere.
+
+`npx tsx scripts/frame-cost.ts [--parts] dist dist?ao=half` times frames at phone and desktop size (needs a built `dist/`).
+
 ## Walking
 
 - Desktop: click "Walk inside" (this captures the mouse), then walk with WASD or the arrow keys and look with the mouse. Esc pauses, with "Resume" or "Back to plan" (back to plan replays the scroll in reverse).
