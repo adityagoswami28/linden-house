@@ -114,6 +114,21 @@ Checks:
   and scales up, so even the textureless ink plan (desktop p0.00) scores 28.8 dB, while on the phone, where both
   tiers draw at 1.5, the same plan is identical.
 
+## Screenshot review (live against today)
+Before: `artifacts/*.png` (today's look, the Mac GPU captures, which the video tier reproduces). After:
+`artifacts/live/*.png`, captured on this Linux machine with SwiftShader (the Mac's live set passed verify there but
+could not be uploaded: its link corrupts large pushes), room views with the clock pinned (`&t=12`) because
+SwiftShader cannot finish a moving frame within the screenshot timeout. Every pair was viewed side by side.
+- Found and fixed: the 2048² shadow map with the old filter radius turned the leaf dapple on the front wall into a
+  smudge (p0.60); with the radius halved it matches today.
+- The plan, the tip-up, the colour sweep, the facade, the garden and the living room (p0.00-p1.00) look the same
+  at full frame: same light, colour, shadows and composition.
+- Softer: surfaces within about a metre on a desktop screen. At p0.85 the plaster wall filling the left half loses
+  its fine grain (checked against the video tier on the same renderer); it still reads as plaster. This is the
+  softness phones have had since 2026-12-08.
+- Option if that is too soft: keep the plaster and the parquet (the surfaces you walk past) at full size in the live
+  tier: +2.7 MB (20.1 → 22.8 MB) and about +100 MB of texture memory.
+
 ## To ship
 Aditya looks at the live screenshots side by side with today's and says yes; then merge to `main`, which deploys
 Pages. The Pages site grows by the 11.7 MB of live copies; the service worker hashes them like every other file.
