@@ -1,8 +1,9 @@
 // npm run capture: builds the site and saves screenshots to artifacts/ at fixed progress values and
-// one standing view per room, at 1440x900 and 390x844. Fails if any image is one flat colour.
+// one standing view per room, at 1440x900 and 390x844, in the video tier (?videoMode=1); TIER=live captures the
+// live tier into artifacts/live/. Fails if any image is one flat colour.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { blankness, frames, launch, open, serve } from './lib';
+import { ART, blankness, frames, launch, open, serve } from './lib';
 import { topViewFrame } from '../src/plan/svg';
 import { derive, wallPieces } from '../src/plan/derive';
 import type { Plan, Vec2 } from '../src/plan/types';
@@ -77,9 +78,9 @@ export function roomViews(plan: Plan, aspect = 1440 / 900) {
 
 export async function capture(opts: { build?: boolean } = {}) {
   if (opts.build !== false) execSync('npx vite build --logLevel warn', { stdio: 'inherit' });
-  mkdirSync('artifacts', { recursive: true });
+  mkdirSync(ART, { recursive: true });
   // start clean so a capture from an older plan (e.g. a room that no longer exists) cannot linger
-  for (const f of readdirSync('artifacts')) if (/^(p[0-9]|room-|ui-|top-walls).*\.png$/.test(f)) rmSync(`artifacts/${f}`);
+  for (const f of readdirSync(ART)) if (/^(p[0-9]|room-|ui-|top-walls).*\.png$/.test(f)) rmSync(`${ART}/${f}`);
   const plan = JSON.parse(readFileSync('data/plan.json', 'utf8')) as Plan;
   const server = await serve();
   const browser = await launch();
@@ -89,7 +90,7 @@ export async function capture(opts: { build?: boolean } = {}) {
     if (after) await after(page);
     await frames(page, 3);
     const st = await page.evaluate(() => (window as any).__app.state());
-    const buf = await page.screenshot({ path: `artifacts/${file}` });
+    const buf = await page.screenshot({ path: `${ART}/${file}` });
     const b = blankness(buf);
     results.push({ file, blank: b.blank, std: b.std, colours: b.colours, errors: [...consoleErrors, ...(st.errorMessages ?? [])], calls: st.drawCalls, triangles: st.triangles });
     if (!gl.includes('Apple') && !gl.includes('NVIDIA') && !gl.includes('AMD') && !gl.includes('Intel')) console.warn(`warning: renderer is ${gl}`);
@@ -107,7 +108,7 @@ export async function capture(opts: { build?: boolean } = {}) {
   await shot('top-walls.png', '?view=top', { width: tf.widthPx, height: tf.heightPx, dpr: 1 });
   await browser.close();
   await server.close();
-  writeFileSync('artifacts/capture.json', JSON.stringify(results, null, 2));
+  writeFileSync(`${ART}/capture.json`, JSON.stringify(results, null, 2));
   return results;
 }
 

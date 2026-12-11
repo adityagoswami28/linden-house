@@ -22,6 +22,7 @@ import { fallbackShown, showFallback } from './ui/fallback';
 import { fpsMeter } from './ui/fps';
 import { beats, clamp01, COLOUR_FROM, makeRig, ss, T, walkFov, type CameraPose } from './rig';
 import { WalkController, WALK } from './walk/controller';
+import { TIER } from './tier';
 
 // ---------------------------------------------------------------- errors first, so nothing is missed
 const errors: string[] = [];
@@ -79,9 +80,9 @@ function recover() {
 canvas.addEventListener('webglcontextrestored', recover);
 // a context that does not come back (some phones never restore it) is treated the same, a moment later
 canvas.addEventListener('webglcontextlost', () => setTimeout(() => { if (renderer.getContext().isContextLost()) recover(); }, reloaded() ? 0 : 3000));
-/** ?pr=1.25 (a trade for the owner to judge): a lower cap than 1.5 on phones / 1.75 elsewhere, fewer pixels to shade */
+/** ?pr=1.25 (a trade for the owner to judge): a lower cap than the tier's (tier.ts), fewer pixels to shade */
 const prCap = Number(params.get('pr')) || 0;
-const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, prCap || (Math.min(innerWidth, innerHeight) < 700 ? 1.5 : 1.75));
+const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, prCap || TIER.pixelRatio(Math.min(innerWidth, innerHeight) < 700));
 
 // the models' geometry is needed to build the scene (their maps are not), so the loader shows its progress
 onProgress(geometryManager, (f) => { $('#loader .bar').style.transform = `scaleX(${f})`; });

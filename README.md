@@ -6,7 +6,9 @@ A single static page. It opens on the finished ink floor plan of a three-bedroom
 2. Materials and light sweep across the line drawing; the lawn and the trees grow in where their symbols were.
 3. You arrive in the living room and can walk around.
 
-Loading is staged. The plan needs only geometry (~10 MB with the page), so it is on screen in a few seconds; the images (surface sets, model maps and skies: ~105 MB, or ~60 MB on a phone, which loads every texture at half size) stream in behind it and are uploaded in idle time: first a 256 px preview of every surface image (`X.min.jpg`, made by the build), then the sky, then the full images in the order the story first needs their detail. The page ends at the last point where every surface is held at least as finely as the GPU samples it there once everything is loaded, with one mip level to spare (`data/detail.json`, measured by `scripts/mip-audit.ts` on phones and desktops and scaled to the actual screen); that end moves on as images arrive, with a small progress bar there. So no surface is ever shown without its texture or softer than it will be. Walking waits for everything.
+Two quality tiers (`src/tier.ts`, measurements in LIVE-VIDEO-PLAN.md). The page a visitor opens is the **live tier**: every texture at half size and web quality (`X.live.jpg`, at most 1024 px), the sky from the 2k lighting file, a 2048² shadow map and a pixel ratio of at most 1.5, about 20 MB for the whole story. **`?videoMode=1`** is the full build for recording clips: full-size textures (half size on a phone), 4k skies, a 4096² shadow map, pixel ratio up to 1.75. The capture, verify and fallback-film scripts use the video tier; `npm run verify:live` checks the live tier.
+
+Loading is staged. The plan needs only geometry (~5 MB with the page), so it is on screen in a few seconds; the images (surface sets, model maps and skies: ~15 MB live; ~87 MB in the video tier, or ~41 MB on a phone, which there loads every texture at half size) stream in behind it and are uploaded in idle time: first a 256 px preview of every surface image (`X.min.jpg`, made by the build), then the sky, then the full images in the order the story first needs their detail. The page ends at the last point where every surface is held at least as finely as the GPU samples it there once everything is loaded, with one mip level to spare (`data/detail.json`, measured by `scripts/mip-audit.ts` on phones and desktops and scaled to the actual screen); that end moves on as images arrive, with a small progress bar there. So no surface is ever shown without its texture or softer than it will be. Walking waits for everything.
 
 Repeat visits load from the device: the built site registers a service worker (`src/sw.js`) that keeps every file under `assets/` on the phone, keyed by a hash of its content, so a new deploy never gets an old file and unchanged files stay cached. The page itself is always fetched fresh (the stored copy is used only offline). A device that cannot draw the model (no WebGL2, or the GPU context lost again after one reload) gets a still and a short film of the scroll story instead (`public/fallback/`); the film downloads only if played.
 
@@ -19,11 +21,13 @@ npm install
 npm run dev       # http://localhost:5173
 npm run build     # static site in dist/ (any static host works); textures re-encoded on the way, cached
 npm run verify    # build, capture screenshots, print the 9-row check table; exits 0 only if every row passes
+npm run verify:live  # the same checks on the live tier, screenshots in artifacts/live/
 ```
 
 `npm run verify` uses the system Google Chrome through Playwright (headless). Screenshots go to `artifacts/` and the table goes to `artifacts/verify.txt`.
 
 Debug URLs:
+- `?videoMode=1` loads the video tier (full textures, 4k skies, 4096² shadows) for recording.
 - `?p=0.42` jumps to a scroll position.
 - `?view=top` shows the orthographic plan check.
 - `?walk=x,y,yaw[,pitch]` stands you at a plan point.
@@ -38,6 +42,8 @@ Speed trades, off unless asked for (each changes the picture; see PROGRESS.md "F
 - `?pr=1.25` caps the pixel ratio lower than the default 1.5 on phones and 1.75 elsewhere.
 
 `npx tsx scripts/frame-cost.ts [--parts] dist dist?ao=half` times frames at phone and desktop size (needs a built `dist/`).
+`npx tsx scripts/load-time.ts dist dist?videoMode=1` measures a cold visit (bytes and seconds to plan, colour and the whole story) on a throttled phone and desktop, served like Pages.
+`npx tsx scripts/compare.ts dist-a dist-b?videoMode=1` compares two builds pixel by pixel over 15 poses at phone and desktop size.
 
 ## Walking
 
@@ -57,7 +63,7 @@ You collide with walls, furniture and closed doors, and you pass through the ope
 - `src/sw.js`: the service worker; `scripts/sw-plugin.ts` writes it into `dist/` with the file hashes and registers it (build only).
 - `src/rig.ts`: the scroll camera (long-lens aerial, tilt, descent, walk handoff) and the story-time warp.
 - `src/walk/`: first-person controller and collision.
-- `scripts/`: capture and verify; `scripts/textures.ts` is the build step that re-encodes the texture images and makes their half-size and preview copies; `scripts/make-plan.py` writes `data/plan.json` (geometry as numbers; the printed room sizes are filled from a first `derive()` run, then frozen).
+- `scripts/`: capture and verify; `scripts/textures.ts` is the build step that re-encodes the texture images and makes their half-size, preview and live copies; `scripts/make-plan.py` writes `data/plan.json` (geometry as numbers; the printed room sizes are filled from a first `derive()` run, then frozen).
 
 ## Stack
 three.js 0.187.0 (WebGLRenderer), GSAP 3.15.1 (interface motion), Lenis 1.3.27 (smooth scrolling), TypeScript and Vite. No backend. Textures, skies and furniture models are CC0 from Poly Haven and stored in `public/assets/ph` (listed in ASSETS.md; `node scripts/fetch-assets.mjs` re-downloads them). The build re-encodes the textures with sharp; the originals stay the source. Everything else is generated in code. Fonts are system stacks.

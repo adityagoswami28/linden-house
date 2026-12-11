@@ -16,6 +16,7 @@ import { buildFurniture, type MatKey } from './furniture';
 import { buildBirds, buildLife, buildPool } from './life';
 import { canvasTexture, rugTexture, std, worldUV } from './materials';
 import { pbr } from './assets';
+import { TIER } from '../tier';
 import { ACCESSORY_MODELS, FURNITURE_MODELS, inkModelMaterial, mergeByMaterial, placeAccessory, placeModel, type Models } from './models';
 
 const W3 = (p: Vec2, h: number): P3 => planToWorld(p[0], p[1], h);
@@ -485,7 +486,7 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   const sun = lit(new THREE.DirectionalLight('#ffd9ad', 3.4), add(centre, [-30, -20]), 16);
   sun.target.position.set(...W3(centre, 0));
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.setScalar(TIER.shadowMap); // tier.ts: 2048 live, 4096 video
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 5, far: 90 });
   Object.assign(sun.shadow, { bias: -0.0003, normalBias: 0.02, radius: 2.5 });
   scene.add(sun.target);

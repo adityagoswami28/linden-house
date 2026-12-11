@@ -2,6 +2,7 @@
 // HDRI's own sun sits at the mood's compass heading, and the shadow-casting sun is placed on that same heading.
 import * as THREE from 'three';
 import { hdri, type Mood, type SkyPlanes } from './assets';
+import { TIER } from '../tier';
 import { inkUniforms } from './ink';
 import { planToWorld } from '../plan/axes';
 import type { BuiltScene } from './build';
@@ -85,7 +86,9 @@ export function placeholderEnvironment(renderer: THREE.WebGLRenderer, built: Bui
 
 /** load a mood's skies, wait for `ready` (e.g. a fade to black), then switch everything over */
 export async function applyMood(renderer: THREE.WebGLRenderer, built: BuiltScene, m: Mood, ready?: Promise<unknown>) {
-  const [light, skyPlanes] = await Promise.all([hdri(m.id, '2k'), m.skyRes === '2k' ? null : hdri(m.id, m.skyRes)]);
+  // the live tier (tier.ts) shows every sky from the top of the 2k lighting file, as night always does
+  const skyRes = TIER.sky4k ? m.skyRes : '2k';
+  const [light, skyPlanes] = await Promise.all([hdri(m.id, '2k'), skyRes === '2k' ? null : hdri(m.id, skyRes)]);
   await ready;
   // three.js samples the environment with transpose(R_y(θ)) · dir, and the equirect u of a direction is
   // atan2(z, x)/2π + 0.5. A plan heading h (CCW from east) is the world direction (cos h, 0, −sin h), whose

@@ -33,7 +33,7 @@ if (!encodeOnly) {
     await ctx.addInitScript(CLOCK);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.error(s.name, String(e)));
-    await page.goto(`${server.url}?hud=0`, { waitUntil: 'load' });
+    await page.goto(`${server.url}?hud=0&videoMode=1`, { waitUntil: 'load' });
     await page.waitForFunction(() => (window as any).__app?.ready, null, { timeout: 180000 });
     await page.evaluate(() => (window as any).__app.ready);
     const pose = async (ms: number, p: number) => {

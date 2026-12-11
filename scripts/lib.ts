@@ -7,6 +7,13 @@ import { PNG } from 'pngjs';
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
+/** The quality tier the capture scripts load (src/tier.ts): the video tier (?videoMode=1, today's full look) unless
+ * TIER=live. Each tier keeps its own screenshots: artifacts/ for video, artifacts/live/ for live. */
+export const LIVE = process.env.TIER === 'live';
+export const ART = LIVE ? 'artifacts/live' : 'artifacts';
+/** a page url in the tier being checked */
+export const inTier = (url: string) => (LIVE ? url : `${url}${url.includes('?') ? '&' : '?'}videoMode=1`);
+
 export async function serve(dir = 'dist', port = 0): Promise<{ url: string; close: () => Promise<void> }> {
   const server: Server = createServer(async (req, res) => {
     try {
@@ -23,9 +30,11 @@ export async function serve(dir = 'dist', port = 0): Promise<{ url: string; clos
   return { url: `http://127.0.0.1:${actual}/`, close: () => new Promise((r) => server.close(() => r())) };
 }
 
-/** System Google Chrome in headless mode renders through the GPU (ANGLE/Metal on macOS). */
+/** System Google Chrome in headless mode renders through the GPU (ANGLE/Metal on macOS). Where it is not
+ * installed, Playwright's own Chromium (`npx playwright install chromium`). */
 export async function launch(): Promise<Browser> {
-  return chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
+  const o = { headless: true, args: ['--ignore-gpu-blocklist', '--enable-gpu-rasterization'] };
+  return chromium.launch({ ...o, channel: 'chrome' }).catch(() => chromium.launch({ ...o, channel: 'chromium' }));
 }
 
 export interface Opened { page: Page; consoleErrors: string[]; gl: string }
@@ -36,7 +45,7 @@ export async function open(browser: Browser, url: string, viewport: { width: num
   const consoleErrors: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push(String(e)));
-  await page.goto(url, { waitUntil: 'load' });
+  await page.goto(inTier(url), { waitUntil: 'load' });
   const hasApp = await page.waitForFunction(() => (window as any).__app?.ready, null, { timeout: 30000 }).then(() => true).catch(() => false);
   if (!hasApp) throw new Error(`window.__app missing on ${url}`);
   await page.evaluate(() => (window as any).__app.ready);

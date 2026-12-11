@@ -1,4 +1,5 @@
-// npm run verify: runs every check, cheapest first, and prints one PASS/FAIL table.
+// npm run verify: runs every check, cheapest first, and prints one PASS/FAIL table, on the video tier (?videoMode=1,
+// today's full look). npm run verify:live runs the same checks on the live tier and writes to artifacts/live/.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -12,7 +13,7 @@ import { wallsSvg, topViewFrame } from '../src/plan/svg';
 import { planToWorld, worldToPlan } from '../src/plan/axes';
 import { area, dist, distToPolygonBoundary, distToSegment, pointInPolygon, add, scale } from '../src/plan/geom';
 import { buildBlockers, clearance as clearanceOf, segmentsOf } from '../src/walk/collision';
-import { blankness, frames, launch, open, serve } from './lib';
+import { ART, blankness, frames, launch, LIVE, open, serve } from './lib';
 import { capture, PROGRESS, VIEWPORTS, roomViews } from './capture';
 
 // ---------------------------------------------------------------- limits (set before measuring; see REPORT.md)
@@ -64,7 +65,7 @@ let tscOk = true, buildOk = true, tscOut = '', buildOut = '';
 try { tscOut = execSync('npx tsc --noEmit -p .', { encoding: 'utf8', stdio: 'pipe' }); } catch (e: any) { tscOk = false; tscOut = String(e.stdout ?? e); }
 try { buildOut = execSync('npx vite build --logLevel warn', { encoding: 'utf8', stdio: 'pipe' }); } catch (e: any) { buildOk = false; buildOut = String(e.stdout ?? e); }
 
-mkdirSync('artifacts', { recursive: true });
+mkdirSync(ART, { recursive: true });
 const server = buildOk ? await serve() : null;
 const browser = buildOk ? await launch() : null;
 let maxCalls = 0, maxTris = 0;
@@ -163,18 +164,18 @@ if (buildOk) {
   await frames(o.page, 2);
   const shot = await o.page.screenshot({ clip: { x: 0, y: 0, width: f.widthPx, height: f.heightPx } });
   await done(o);
-  writeFileSync('artifacts/top-model.png', shot);
+  writeFileSync(`${ART}/top-model.png`, shot);
   const svg = wallsSvg(d);
-  writeFileSync('artifacts/top-plan.svg', svg);
+  writeFileSync(`${ART}/top-plan.svg`, svg);
   const svgPng = new Resvg(svg, { fitTo: { mode: 'original' }, background: '#ffffff' }).render().asPng();
-  writeFileSync('artifacts/top-plan.png', svgPng);
+  writeFileSync(`${ART}/top-plan.png`, svgPng);
   const A = PNG.sync.read(shot), B = PNG.sync.read(svgPng);
   if (A.width !== B.width || A.height !== B.height) {
     add_({ name: 'Plan vs model', pass: false, detail: `size mismatch ${A.width}×${A.height} vs ${B.width}×${B.height}` });
   } else {
     const diff = new PNG({ width: A.width, height: A.height });
     const n = pixelmatch(A.data, B.data, diff.data, A.width, A.height, { threshold: 0.1, includeAA: false });
-    writeFileSync('artifacts/top-diff.png', PNG.sync.write(diff));
+    writeFileSync(`${ART}/top-diff.png`, PNG.sync.write(diff));
     const total = A.width * A.height;
     const dark = (img: PNG) => { let c = 0; for (let i = 0; i < total; i++) if (img.data[i * 4] < 128) c++; return c / total; };
     const frac = n / total, da = dark(A), db = dark(B);
@@ -187,11 +188,11 @@ if (buildOk) {
 if (buildOk) {
   const res = await capture({ build: false });
   const expected = PROGRESS.length * VIEWPORTS.length + roomViews(plan).length * VIEWPORTS.length + 2 * VIEWPORTS.length + 1;
-  const missing = res.filter((r) => !existsSync(`artifacts/${r.file}`));
+  const missing = res.filter((r) => !existsSync(`${ART}/${r.file}`));
   const blank = res.filter((r) => r.blank);
   for (const r of res) { allConsoleErrors.push(...r.errors.map((e) => `${r.file}: ${e}`)); maxCalls = Math.max(maxCalls, r.calls ?? 0); maxTris = Math.max(maxTris, r.triangles ?? 0); }
   // re-check from disk, not from memory
-  const diskBlank = res.filter((r) => existsSync(`artifacts/${r.file}`) && blankness(readFileSync(`artifacts/${r.file}`)).blank);
+  const diskBlank = res.filter((r) => existsSync(`${ART}/${r.file}`) && blankness(readFileSync(`${ART}/${r.file}`)).blank);
   const ok = res.length === expected && !missing.length && !blank.length && !diskBlank.length;
   add_({ name: 'Screenshots', pass: ok, detail: ok ? `${res.length} captures saved and non-blank (min contrast σ ${Math.min(...res.map((r) => r.std)).toFixed(1)})` : `${res.length}/${expected} captured, ${missing.length} missing, ${blank.length + diskBlank.length} blank: ${[...missing, ...blank].map((r) => r.file).join(', ')}` });
 }
@@ -393,7 +394,7 @@ await server?.close();
 const w1 = Math.max(...rows.map((r) => r.name.length));
 const line = '─'.repeat(w1 + 2) + '┼' + '──────' + '┼' + '─'.repeat(100);
 const out: string[] = [];
-out.push(`npm run verify — ${new Date().toISOString().slice(0, 19)}Z — ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+out.push(`npm run verify${LIVE ? ':live' : ''} — ${new Date().toISOString().slice(0, 19)}Z — ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 out.push(` ${'Row'.padEnd(w1)} │ Res. │ Detail`);
 out.push(line);
 for (const r of rows) out.push(` ${r.name.padEnd(w1)} │ ${r.pass ? 'PASS' : 'FAIL'} │ ${r.detail}`);
@@ -401,5 +402,5 @@ const allPass = rows.length === 9 && rows.every((r) => r.pass);
 out.push(line);
 out.push(` ${allPass ? 'ALL 9 ROWS PASS' : `${rows.filter((r) => !r.pass).length + (9 - rows.length)} ROW(S) FAILING`}`);
 console.log('\n' + out.join('\n'));
-writeFileSync('artifacts/verify.txt', out.join('\n') + '\n');
+writeFileSync(`${ART}/verify.txt`, out.join('\n') + '\n');
 process.exit(allPass ? 0 : 1);

@@ -191,7 +191,7 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: sc.width, height: sc.height }, deviceScaleFactor: sc.dpr });
     const page = await ctx.newPage();
     // a capture link: it opens with every image in and uploaded
-    await page.goto(server.url + '?p=1&hud=0&t=12', { waitUntil: 'load' });
+    await page.goto(server.url + '?p=1&hud=0&t=12&videoMode=1', { waitUntil: 'load' });
     await page.waitForFunction(() => (window as any).__app?.ready, null, { timeout: 180000 });
     await page.evaluate(() => (window as any).__app.ready);
     await frames(page, 3);

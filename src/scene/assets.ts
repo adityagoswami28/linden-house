@@ -8,6 +8,7 @@
 // can be uploaded in idle time.
 import * as THREE from 'three';
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
+import { TIER } from '../tier';
 
 const BASE = `${import.meta.env.BASE_URL}assets/ph`;
 
@@ -55,7 +56,7 @@ export function freeAfterUpload(t: THREE.Texture) {
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 /** a phone, whichever way up (every iPhone, including the 440 × 956 Pro Max; not iPads, whose short side is 744+) */
 const phone = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 700;
-/** On a phone every image is loaded at half width and height (X.half.jpg, made by the build: scripts/textures.ts),
+/** Video tier (tier.ts): on a phone every image is loaded at half width and height (X.half.jpg, made by the build: scripts/textures.ts),
  * a quarter of the download and of the memory. It is filtered as the GPU makes mip level 1, so the phone shows the
  * same levels 1 and below as from the full image. Overhead views look the same; close-up surfaces, mostly floors
  * near the camera, are slightly softer. That trade was chosen (2026-12-08) to stop iPhones running out of memory.
@@ -87,8 +88,9 @@ export const skyLoads: { loaded: number; total: number; done: boolean }[] = [];
 
 /** where an image's preview is (written next to it by the build) */
 const previewUrl = (url: string) => url.replace(/\.jpg$/, '.min.jpg');
-/** where an image's full version is: on a phone, its half-size copy */
-const fullUrl = (url: string) => (half ? url.replace(/\.jpg$/, '.half.jpg') : url);
+/** where an image's full version is: in the live tier its web copy (half size, web quality); in the video tier the
+ * image itself, or on a phone its half-size copy */
+const fullUrl = (url: string) => (TIER.textures === 'live' ? url.replace(/\.jpg$/, '.live.jpg') : half ? url.replace(/\.jpg$/, '.half.jpg') : url);
 /** full images in flight at once: enough to keep the line busy, few enough that the first needed comes first */
 const FULLS_AT_ONCE = 3;
 

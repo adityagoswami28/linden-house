@@ -4,8 +4,9 @@
 //   X.half.jpg  half as wide and high: what phones load (assets.ts). Filtered exactly as the GPU builds mip level 1,
 //               so a phone shows what it showed when it halved the full image itself
 //   X.min.jpg   longest side 256 px, for an early preview
+//   X.live.jpg  the half-size image at web quality: what the live tier loads on every device (src/tier.ts)
 // Outputs are cached by content and settings in node_modules/.cache, so a rebuild only encodes what changed.
-// The dev server makes the .half and .min files on request and serves the originals as X.jpg.
+// The dev server makes the .half, .min and .live files on request and serves the originals as X.jpg.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
@@ -28,13 +29,17 @@ const QUALITY = { colour: 95, normal: 95, data: 92 };
 // Phones show the half file as their top level, close up, where the full file's noise would mostly be averaged
 // away into smaller mip levels; at the full file's settings one phone view fell to 44 dB.
 const HALF_QUALITY: typeof QUALITY = { colour: 97, normal: 97, data: 95 };
+// The live tier's copies: Meng To's web budget (1024² maps at JPEG q80-84). At equal quality these mozjpeg 4:4:4
+// files came out no larger than WebP for these maps (lossy WebP is always 4:2:0, which mixes a packed map's
+// independent channels), so they stay JPEG and use the same loaders.
+const LIVE_QUALITY: typeof QUALITY = { colour: 82, normal: 82, data: 82 };
 type Kind = keyof typeof QUALITY;
 const kindOf = (file: string): Kind => /_diff_/.test(file) ? 'colour' : /_nor_gl_/.test(file) ? 'normal' : 'data';
 /** colour maps are sampled as sRGB, so the GPU (and the half file) filters them in linear light */
 const isColour = (file: string) => kindOf(file) === 'colour';
 /** a re-encode that saves less than this keeps the original bytes */
 const WORTH = 0.9;
-const VERSION = `1 ${sharp.versions.sharp} ${JSON.stringify([BASE, QUALITY, HALF_QUALITY, WORTH])}`;
+const VERSION = `1 ${sharp.versions.sharp} ${JSON.stringify([BASE, QUALITY, HALF_QUALITY, LIVE_QUALITY, WORTH])}`;
 
 const toLinear = Float64Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 const toSrgb = (l: number) => Math.round(255 * Math.min(1, Math.max(0, l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055)));
@@ -63,7 +68,7 @@ function halve(src: Buffer, w: number, h: number, c: number, linear: boolean): B
   return out;
 }
 
-type Variants = { src: number; full: Buffer; half: Buffer; min: Buffer };
+type Variants = { src: number; full: Buffer; half: Buffer; min: Buffer; live: Buffer };
 
 async function encode(file: string, src: Buffer): Promise<Variants> {
   // one-channel originals (some roughness maps) stay one channel (sharp would decode them to three)
@@ -72,21 +77,23 @@ async function encode(file: string, src: Buffer): Promise<Variants> {
   const jpeg = (img: Sharp, quality = QUALITY) => (info.channels === 1 ? img.toColourspace('b-w') : img).jpeg({ ...BASE, quality: quality[kindOf(file)] }).toBuffer();
   const raw = (buf: Buffer, width: number, height: number) => sharp(buf, { raw: { width, height, channels: info.channels } });
   const reencoded = await jpeg(raw(data, info.width, info.height));
+  const halved = () => raw(halve(data, info.width, info.height, info.channels, isColour(file)), Math.max(1, info.width >> 1), Math.max(1, info.height >> 1));
   return {
     src: src.length,
     full: reencoded.length < WORTH * src.length ? reencoded : src,
-    half: await jpeg(raw(halve(data, info.width, info.height, info.channels, isColour(file)), Math.max(1, info.width >> 1), Math.max(1, info.height >> 1)), HALF_QUALITY),
+    half: await jpeg(halved(), HALF_QUALITY),
     min: await jpeg(raw(data, info.width, info.height).resize(256, 256, { fit: 'inside', withoutEnlargement: true })),
+    live: await jpeg(halved(), LIVE_QUALITY),
   };
 }
 
-/** the three variants of one public file, from the cache or freshly encoded */
+/** the four variants of one public file, from the cache or freshly encoded */
 async function variants(root: string, file: string): Promise<Variants> {
   const src = await readFile(file);
   const dir = join(root, CACHE, createHash('sha1').update(VERSION).update(src).digest('hex'));
-  const names = ['full', 'half', 'min'] as const;
+  const names = ['full', 'half', 'min', 'live'] as const;
   const cached = await Promise.all(names.map((n) => readFile(join(dir, `${n}.jpg`)).catch(() => null)));
-  if (cached.every(Boolean)) return { src: src.length, full: cached[0]!, half: cached[1]!, min: cached[2]! };
+  if (cached.every(Boolean)) return { src: src.length, full: cached[0]!, half: cached[1]!, min: cached[2]!, live: cached[3]! };
   const v = await encode(file, src);
   await mkdir(dir, { recursive: true });
   await Promise.all(names.map((n) => writeFile(join(dir, `${n}.jpg`), v[n])));
@@ -108,7 +115,7 @@ export function textures(): Plugin {
       sequential: true, order: 'post',
       async handler() {
         const files = (await Promise.all(DIRS.map((d) => jpegsUnder(join(publicDir, d))))).flat();
-        const sum = { src: 0, full: 0, half: 0, min: 0 };
+        const sum = { src: 0, full: 0, half: 0, min: 0, live: 0 };
         const work = files.slice();
         await Promise.all(Array.from({ length: Math.max(1, availableParallelism() >> 1) }, async () => {
           for (let f; (f = work.shift());) {
@@ -116,22 +123,23 @@ export function textures(): Plugin {
             await writeFile(out, v.full);
             await writeFile(out.replace(/\.jpg$/, '.half.jpg'), v.half);
             await writeFile(out.replace(/\.jpg$/, '.min.jpg'), v.min);
-            sum.src += v.src; sum.full += v.full.length; sum.half += v.half.length; sum.min += v.min.length;
+            await writeFile(out.replace(/\.jpg$/, '.live.jpg'), v.live);
+            sum.src += v.src; sum.full += v.full.length; sum.half += v.half.length; sum.min += v.min.length; sum.live += v.live.length;
           }
         }));
         const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
-        logger.info(`${files.length} textures: ${mb(sum.src)} → ${mb(sum.full)} full, ${mb(sum.half)} half, ${mb(sum.min)} min`);
+        logger.info(`${files.length} textures: ${mb(sum.src)} → ${mb(sum.full)} full, ${mb(sum.half)} half, ${mb(sum.min)} min, ${mb(sum.live)} live`);
       },
     },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const m = /^(.*)\.(half|min)\.jpg$/.exec(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
+        const m = /^(.*)\.(half|min|live)\.jpg$/.exec(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
         const file = m && join(publicDir, `${m[1]}.jpg`);
         if (!m || !file || !DIRS.some((d) => file.startsWith(join(publicDir, d) + '/'))) return next();
         try {
           const v = await variants(root, file);
           res.setHeader('content-type', 'image/jpeg');
-          res.end(v[m[2] as 'half' | 'min']);
+          res.end(v[m[2] as 'half' | 'min' | 'live']);
         } catch { next(); }
       });
     },
