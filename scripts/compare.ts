@@ -2,7 +2,8 @@
 // and compares them pixel by pixel (e.g. `dist-main dist?videoMode=1` must be identical; `dist?videoMode=1 dist`
 // measures what the live tier changes). Poses: eight scroll positions and the seven room views, at a phone
 // (430×932 @3) and a desktop (1440×900 @1.75) size, the clock pinned (?t=12) and the ambient-occlusion noise
-// seeded, so a site compared with itself gives 0 differing pixels. Prints, per pose, the differing pixels, the
+// seeded. A site compared with itself gives 0 differing pixels on SwiftShader; on the M4 Pro's GPU, main against
+// itself differs in 275 px by 1 level at phone p0.00 and nowhere else. Prints, per pose, the differing pixels, the
 // largest channel difference and the PSNR; --out saves both frames side by side.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';

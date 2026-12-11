@@ -87,6 +87,33 @@ Also considered and left for later: deferring the potted plant's mesh (2.8 of th
 4. Live tier against the video tier: the same compare for PSNR, and before/after screenshots in `artifacts/`
    (video) and `artifacts/live/` (live), looked at one by one for anything broken or cheap.
 
+## After: measured (2026-12-11)
+Cold visit, golden mood, `scripts/load-time.ts --runs 3` (medians) on the M4 Pro MacBook's GPU (system Chrome,
+ANGLE Metal), served like Pages, service worker blocked. Seconds from navigation; MB = wire bytes finished by then
+(at "colour" this can include some full images that landed in the same moment).
+
+| | plan | colour opens | whole story (walking) |
+|---|---|---|---|
+| main, phone 12 Mbit/s | 5.7 s, 5.6 MB | 10.4 s, 11.5 MB | 33.6 s, 45.6 MB |
+| **live, phone 12 Mbit/s** | 5.7 s, 5.6 MB | **8.3 s, 8.4 MB** | **16.8 s, 20.1 MB** |
+| video, phone 12 Mbit/s | 5.7 s, 5.6 MB | 10.4 s, 11.5 MB | 33.5 s, 45.6 MB |
+| main, desktop 50 Mbit/s | 2.8 s, 7.1 MB | 3.9 s, 11.5 MB | 16.7 s, 92.0 MB |
+| **live, desktop 50 Mbit/s** | 3.0 s, 7.0 MB | **3.4 s, 10.2 MB** | **5.4 s, 20.1 MB** |
+| video, desktop 50 Mbit/s | 2.8 s, 7.1 MB | 3.9 s, 11.5 MB | 16.7 s, 92.0 MB |
+
+The same bytes were measured on this Linux machine (SwiftShader, so its times are not used).
+
+Checks:
+- `npm run verify` (video) and `npm run verify:live`: ALL 9 ROWS PASS each, on the Mac's GPU (219 draw calls,
+  2.19 M triangles at most; tables in the Mac run's logs).
+- Video tier against main (`scripts/compare.ts dist-main 'dist?videoMode=1'`, 30 poses): 0 differing pixels in
+  29 poses; phone p0.00 differs in 275 px by 1 level, and main compared with itself gives exactly the same 275 px,
+  so that is the GPU's own run-to-run noise, not the change. On SwiftShader all 15 phone poses are 0 px.
+- Live against video, PSNR per pose: phone 40.5-52.7 dB (p0.00 identical); desktop 25.8-38.0 dB. The desktop
+  figures are mostly the pixel-ratio cap: the compare renders desktop at DPR 1.75, which the live tier draws at 1.5
+  and scales up, so even the textureless ink plan (desktop p0.00) scores 28.8 dB, while on the phone, where both
+  tiers draw at 1.5, the same plan is identical.
+
 ## To ship
 Aditya looks at the live screenshots side by side with today's and says yes; then merge to `main`, which deploys
 Pages. The Pages site grows by the 11.7 MB of live copies; the service worker hashes them like every other file.
