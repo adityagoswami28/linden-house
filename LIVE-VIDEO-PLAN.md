@@ -44,7 +44,7 @@ and deployed, and every check runs in both tiers.
 | previews | the same 256 px previews first | same |
 | visible sky | the upper half of the 2k lighting file (night already does this) | the 4k file (golden, day) |
 | lighting (PMREM) | 2k, unchanged | 2k |
-| sun shadow map | 2048² | 4096² |
+| sun shadow map | 2048², PCF radius 1.25 (the same blur in metres; added after the screenshot review) | 4096², radius 2.5 |
 | pixel-ratio cap | 1.5 everywhere | 1.75, 1.5 on small screens |
 
 Why JPEG and not WebP: on all 93 half-size maps, mozjpeg 4:4:4 gave 9.7 MB at 38.2 dB and WebP q84 6.4 MB at
@@ -105,7 +105,7 @@ The same bytes were measured on this Linux machine (SwiftShader, so its times ar
 
 Checks:
 - `npm run verify` (video) and `npm run verify:live`: ALL 9 ROWS PASS each, on the Mac's GPU (219 draw calls,
-  2.19 M triangles at most; tables in the Mac run's logs).
+  2.19 M triangles at most), run before the shadow-radius fix, which changes only the live tier's shadow filter.
 - Video tier against main (`scripts/compare.ts dist-main 'dist?videoMode=1'`, 30 poses): 0 differing pixels in
   29 poses; phone p0.00 differs in 275 px by 1 level, and main compared with itself gives exactly the same 275 px,
   so that is the GPU's own run-to-run noise, not the change. On SwiftShader all 15 phone poses are 0 px.

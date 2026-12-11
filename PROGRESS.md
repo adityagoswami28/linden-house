@@ -2,6 +2,27 @@
 
 Living log for the build described in BRIEF.md. Newest entries at the top of each section.
 
+## Live and video tiers (2026-12-11, branch live-and-video-mode)
+- Split the way Meng To's floor-plan skill does it (LIVE-VIDEO-PLAN.md has the plan and every figure). `src/tier.ts`
+  holds the switch. **Live** (default): every texture from `X.live.jpg` (half size, JPEG q82 4:4:4, new output of
+  `scripts/textures.ts`, 11.7 MB for all 93), the visible sky from the 2k lighting file, a 2048² shadow map with
+  its PCF radius halved (2.5 → 1.25, same blur in metres), pixel ratio ≤ 1.5. **Video** (`?videoMode=1`): the
+  previous build exactly; capture, verify, the fallback film and the mip audit load it. `npm run verify:live` runs
+  the same 9 rows on the live tier into `artifacts/live/`.
+- Measured on the M4 Pro (`scripts/load-time.ts`, Pages-like gzip, medians of 3): 12 Mbit/s phone colour 10.4 →
+  8.3 s (11.5 → 8.4 MB), whole story 33.6 → 16.8 s (45.6 → 20.1 MB); 50 Mbit/s desktop colour 3.9 → 3.4 s, whole
+  story 16.7 → 5.4 s (92.0 → 20.1 MB). The plan is on screen at the same time (2.8-3.0 s / 5.7 s).
+- `npm run verify` and `npm run verify:live` both ALL 9 ROWS PASS on the Mac GPU. Video against main
+  (`scripts/compare.ts`, 30 poses, pinned clock, seeded AO noise): identical, apart from 275 px × 1 level at phone
+  p0.00 that main also shows against itself on that GPU (0 px on SwiftShader).
+- Found in the screenshot review: at 2048² with the old radius the leaf dapple on the front wall blurred into a
+  smudge; halving the radius brought it back.
+- Not done (options in the plan): procedural textures, deferring the plant mesh (2.8 of 4.4 MB geometry), meshopt,
+  KTX2.
+- This Linux box has no GPU access (user not in `render`), so it renders with SwiftShader: byte counts and pixel
+  identity are measured here, times and verify on the Mac. `scripts/lib.ts` falls back to Playwright's Chromium
+  where system Chrome is missing.
+
 ## Frame cost (2026-12-09, branch t3/optimize-frame-render-cost)
 - `scripts/frame-cost.ts` times synchronous frames (render, then a 1-pixel readPixels) over 41 scroll poses and
   the 7 room views at phone (430×932 @3) and desktop (1440×900 @1.75) size; `--parts` leaves out one part at a
