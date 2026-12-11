@@ -488,7 +488,8 @@ export function buildScene(d: Derived, models: Models = new Map()): BuiltScene {
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(TIER.shadowMap); // tier.ts: 2048 live, 4096 video
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 5, far: 90 });
-  Object.assign(sun.shadow, { bias: -0.0003, normalBias: 0.02, radius: 2.5 });
+  // the filter radius counts shadow-map texels: the tier scales it with the map so edges blur the same distance
+  Object.assign(sun.shadow, { bias: -0.0003, normalBias: 0.02, radius: TIER.shadowRadius });
   scene.add(sun.target);
   const hemi = new THREE.HemisphereLight('#d6e4f2', '#a08a6c', 0.25);
   scene.add(hemi);
