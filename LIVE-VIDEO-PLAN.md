@@ -121,8 +121,9 @@ could not be uploaded: its link corrupts large pushes), room views with the cloc
 SwiftShader cannot finish a moving frame within the screenshot timeout. Every pair was viewed side by side.
 - Found and fixed: the 2048² shadow map with the old filter radius turned the leaf dapple on the front wall into a
   smudge (p0.60); with the radius halved it matches today.
-- The plan, the tip-up, the colour sweep, the facade, the garden and the living room (p0.00-p1.00) look the same
-  at full frame: same light, colour, shadows and composition.
+- The plan, the tip-up, the colour sweep, the facade, the garden and the living room (p0.00-p1.00), and the seven
+  room views, desktop and phone, look the same at full frame: same light, colour, shadows and composition (the
+  dust specks differ because the room captures pin the clock).
 - Softer: surfaces within about a metre on a desktop screen. At p0.85 the plaster wall filling the left half loses
   its fine grain (checked against the video tier on the same renderer); it still reads as plaster. This is the
   softness phones have had since 2026-12-08.
