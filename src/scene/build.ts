@@ -6,7 +6,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import type { Derived, DerivedFurniture } from '../plan/derive';
 import { cutWallPolygons, doorSwingPolygon, wallPieces } from '../plan/derive';
 import type { Vec2 } from '../plan/types';
-import { add, along, cross, dist, distToPolygonBoundary, dot, edgesOf, leftOf, norm, pointInPolygon, rect, rotate, scale, sub, type Box } from '../plan/geom';
+import { add, along, bbox, cross, dist, distToPolygonBoundary, dot, edgesOf, leftOf, norm, pointInPolygon, rect, rotate, scale, sub, type Box } from '../plan/geom';
 import { planToWorld } from '../plan/axes';
 import { merge, mesh, planUV1, prism } from './prism';
 import { DISPLAY_GLSL, inkLineMaterial, inkUniforms, LINE_GROUP as G } from './ink';
@@ -595,18 +595,28 @@ function drawRoomLabels(d: Derived, labels: Label[]) {
       ...d.furniture.filter((f) => f.spec.room === r.spec.id && !f.spec.flat).map((f) => f.footprint),
       ...d.openings.filter((o) => o.spec.type === 'door' && o.hinge && (o.spec.swingInto ?? o.rooms[0]) === r.spec.id).map((o) => doorSwingPolygon(o)),
     ];
-    // best anchor: the whole text box clear of walls and obstacles, then close to the room centre
+    // best anchor: the whole text box clear of walls and obstacles, then close to the room centre. The score is
+    // min(clearance, 0.6) less a centre penalty, so a cell (or a cell part-way through its samples) whose bound
+    // cannot beat the best so far is dropped at once; ties keep the first, so the result is unchanged
     let best: Vec2 = r.centroid, bestScore = -Infinity;
-    const xs = r.net.map((p) => p[0]), ys = r.net.map((p) => p[1]);
-    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.05) for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.05) {
+    const { minX, minY, maxX, maxY } = bbox(r.net), boxes = obstacles.map(bbox);
+    for (let x = minX; x <= maxX; x += 0.05) cell: for (let y = minY; y <= maxY; y += 0.05) {
+      const penalty = dist([x, y], r.centroid) * 0.04;
+      if (0.6 - penalty <= bestScore) continue;
       let m = Infinity;
       for (let u = -1; u <= 1.0001 && m > -1; u += 0.25) for (let v = 0; v <= 1.0001; v += 0.5) {
         const q: Vec2 = [x + u * halfW, y - bottom + v * (top + bottom)];
         if (!pointInPolygon(q, r.net)) { m = -1; break; }
         m = Math.min(m, distToPolygonBoundary(q, r.net));
-        for (const ob of obstacles) m = Math.min(m, pointInPolygon(q, ob) ? -1 : distToPolygonBoundary(q, ob));
+        for (let i = 0; i < obstacles.length; i++) {
+          // an obstacle whose box is already farther than m cannot lower it (the margin covers rounding)
+          const b = boxes[i], gx = Math.max(b.minX - q[0], 0, q[0] - b.maxX), gy = Math.max(b.minY - q[1], 0, q[1] - b.maxY);
+          if (Math.hypot(gx, gy) > m + 1e-9) continue;
+          m = Math.min(m, pointInPolygon(q, obstacles[i]) ? -1 : distToPolygonBoundary(q, obstacles[i]));
+        }
+        if (Math.min(m, 0.6) - penalty <= bestScore) continue cell;
       }
-      const score = Math.min(m, 0.6) - dist([x, y], r.centroid) * 0.04;
+      const score = Math.min(m, 0.6) - penalty;
       if (score > bestScore) { bestScore = score; best = [x, y]; }
     }
     // room names belong to the drawing layer: drawn on top so a table top never hides half a word

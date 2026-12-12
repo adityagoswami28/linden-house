@@ -110,10 +110,12 @@ class Acc {
   get count() { return this.position.length / 3; }
   /** append a geometry already in world space with a per-vertex wind function */
   append(src: THREE.BufferGeometry, wind: (y: number) => number[]) {
-    const p = src.getAttribute('position'), base = this.count;
-    this.position.push(...p.array); this.normal.push(...src.getAttribute('normal').array); this.uv.push(...src.getAttribute('uv').array);
-    for (let i = 0; i < p.count; i++) this.aWind.push(...wind(p.getY(i)));
-    this.idx.push(...Array.from(src.index!.array, (i) => base + i));
+    // plain loops: spreading large arrays into push is slow in WebKit
+    const p = src.getAttribute('position'), base = this.count, ix = src.index!.array;
+    const put = (to: number[], from: ArrayLike<number>) => { for (let i = 0; i < from.length; i++) to.push(from[i]); };
+    put(this.position, p.array); put(this.normal, src.getAttribute('normal').array); put(this.uv, src.getAttribute('uv').array);
+    for (let i = 0; i < p.count; i++) put(this.aWind, wind(p.getY(i)));
+    for (let i = 0; i < ix.length; i++) this.idx.push(base + ix[i]);
   }
   /** two triangles over the last four vertices */
   quad(a = this.count - 4, b = a + 1, c = a + 2, d = a + 3) { this.idx.push(a, b, c, a, c, d); }

@@ -72,6 +72,30 @@ export async function loadModels(): Promise<Models> {
 }
 
 const M4 = () => new THREE.Matrix4(), DEG = Math.PI / 180;
+/** geo.applyMatrix4(m) for plain float positions and normals: the same arithmetic as three's Vector3, so the same
+ * floats, without its per-vertex method calls or its bounds recomputed after every step (the caller computes the
+ * bounds it needs). WebKit runs three's version slowly: placing the models took 1.7 s of an M4 Pro's start. */
+function transform(geo: THREE.BufferGeometry, m: THREE.Matrix4) {
+  const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
+  const plain = (a: unknown) => a instanceof THREE.BufferAttribute && a.itemSize === 3 && !a.normalized && a.array instanceof Float32Array;
+  if (!plain(pos) || (nor && !plain(nor)) || geo.getAttribute('tangent')) { geo.applyMatrix4(m); return; }
+  const e = m.elements, p = pos.array as Float32Array;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+    p[i] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+    p[i + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+    p[i + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+  }
+  if (nor) {
+    const k = new THREE.Matrix3().getNormalMatrix(m).elements, n = nor.array as Float32Array;
+    for (let i = 0; i < n.length; i += 3) {
+      const x = n[i], y = n[i + 1], z = n[i + 2];
+      const tx = k[0] * x + k[3] * y + k[6] * z, ty = k[1] * x + k[4] * y + k[7] * z, tz = k[2] * x + k[5] * y + k[8] * z;
+      const s = 1 / (Math.sqrt(tx * tx + ty * ty + tz * tz) || 1);
+      n[i] = tx * s; n[i + 1] = ty * s; n[i + 2] = tz * s;
+    }
+  }
+}
 /** The model's meshes in world space: turned by `yaw` in model space, moved so the bottom centre of its
  * bounding box is the origin, then taken through `steps` (which may read that box's size) in order. */
 function place(src: THREE.Group, yaw: number, steps: (size: THREE.Vector3) => THREE.Matrix4[]): PlacedPart[] {
@@ -80,14 +104,19 @@ function place(src: THREE.Group, yaw: number, steps: (size: THREE.Vector3) => TH
   src.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    const geo = m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(pre);
+    const geo = m.geometry.clone();
+    transform(geo, m.matrixWorld); transform(geo, pre);
     geo.computeBoundingBox();
     box.union(geo.boundingBox!);
     out.push({ geo, src: m.material as THREE.Material });
   });
   const c = box.getCenter(new THREE.Vector3());
   const fit = steps(box.getSize(new THREE.Vector3())).reduce((m, s) => m.premultiply(s), M4().makeTranslation(-c.x, -box.min.y, -c.z));
-  for (const p of out) p.geo.applyMatrix4(fit);
+  for (const p of out) {
+    transform(p.geo, fit);
+    p.geo.computeBoundingBox();
+    if (p.geo.boundingSphere) p.geo.computeBoundingSphere();
+  }
   return out;
 }
 

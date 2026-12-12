@@ -65,7 +65,7 @@ export function simplify(poly: Vec2[], tol = 1e-7): Vec2[] {
 export function pointInPolygon(pt: Vec2, poly: Vec2[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
     if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
@@ -76,7 +76,13 @@ export function closestOnSegment(p: Vec2, a: Vec2, b: Vec2): Vec2 {
   return l2 < 1e-9 ? a : along(a, ab, Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2)));
 }
 export const distToSegment = (p: Vec2, a: Vec2, b: Vec2) => dist(p, closestOnSegment(p, a, b));
-export const distToPolygonBoundary = (p: Vec2, poly: Vec2[]) => Math.min(...edgesOf(poly).map(([a, b]) => distToSegment(p, a, b)));
+// plain loops, no spread or destructuring: the room-label search (build.ts) calls these millions of times, and
+// in those forms it took 11.8 s in WebKit against 0.85 s in Chrome on an M4 Pro, most of an iPhone's start
+export const distToPolygonBoundary = (p: Vec2, poly: Vec2[]) => {
+  let m = Infinity;
+  for (let i = 0; i < poly.length; i++) m = Math.min(m, distToSegment(p, poly[i], poly[(i + 1) % poly.length]));
+  return m;
+};
 
 /** separating-axis test for convex polygons; true when their interiors overlap by more than tol */
 export function convexOverlap(a: Vec2[], b: Vec2[], tol = 1e-6): boolean {
