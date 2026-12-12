@@ -130,6 +130,23 @@ SwiftShader cannot finish a moving frame within the screenshot timeout. Every pa
 - Option if that is too soft: keep the plaster and the parquet (the surfaces you walk past) at full size in the live
   tier: +2.7 MB (20.1 → 22.8 MB) and about +100 MB of texture memory.
 
+## Safari: the start was the scene builder, not the download (2026-12-11)
+Aditya timed the live tier on his iPhone over home Wi-Fi with `?timing=1`: plan 25-41 s, everything 28-49 s, for
+23 MB that arrives in a few seconds. The readout's third line (page, models' geometry in, parsed, shaders compiled)
+and Playwright WebKit on the M4 Pro found the same wait there: plan 17.7 s against 3.5 s in Chrome.
+- Not the network, not the shaders: all 85 programs compile and link in about 1.3 s; leaving the 13 area lights and
+  4 lamps out changed nothing. The main thread was blocked for 15 s after the models were parsed, running the
+  scene builder (WebKit against Chrome, ms): room-label search 11,754 / 852, furniture 2,395 / 323 (placing the
+  models 1,662, crease edges 552), garden 584 / 86.
+- Fixed in the code both tiers share, with every geometry attribute in the scene (108 meshes and line sets, 43 MB,
+  with their bounds) hashing the same before and after: the label search uses plain loops and drops cells that
+  cannot beat the best (output byte-identical); model placement and crease edges are exact ports of three's
+  `applyMatrix4` and `EdgesGeometry` without the per-vertex calls and string keys; large arrays are no longer
+  spread into `push`.
+- After (WebKit, M4 Pro, medians of 3): plan 4.0 s (from 17.7), everything 6.1 s; the builder's sections are now
+  furniture 1,011 ms, garden 540, labels 500. Chrome on the same Mac: plan 1.9 s. The iPhone is the check that
+  counts.
+
 ## To ship
 Aditya looks at the live screenshots side by side with today's and says yes; then merge to `main`, which deploys
 Pages. The Pages site grows by the 11.7 MB of live copies; the service worker hashes them like every other file.

@@ -17,6 +17,10 @@ Living log for the build described in BRIEF.md. Newest entries at the top of eac
   p0.00 that main also shows against itself on that GPU (0 px on SwiftShader).
 - Found in the screenshot review: at 2048² with the old radius the leaf dapple on the front wall blurred into a
   smudge; halving the radius brought it back.
+- Safari: on Aditya's iPhone the plan took 25-41 s on home Wi-Fi. Not the download or the shaders: WebKit spent
+  15 s in the scene builder's JavaScript (room-label search 11.8 s, placing models 1.7 s, crease edges 0.55 s),
+  which Chrome runs in 2 s. Rewritten with the same result bit for bit (every geometry attribute hashes the same);
+  WebKit on the M4 Pro now shows the plan at 4.0 s instead of 17.7 s. Details in LIVE-VIDEO-PLAN.md.
 - Not done (options in the plan): procedural textures, deferring the plant mesh (2.8 of 4.4 MB geometry), meshopt,
   KTX2.
 - This Linux box has no GPU access (user not in `render`), so it renders with SwiftShader: byte counts and pixel
