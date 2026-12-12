@@ -1,8 +1,8 @@
 // ?timing=1: a small load-time readout for timing a visit by hand on a phone. Seconds from the tap on the link
 // (the navigation's start) until the plan is on screen, until the scroll can first go into colour, and until every
 // image is in (the whole story and walking), with the megabytes downloaded so far. The same milestones as
-// scripts/load-time.ts. A third line splits the wait for the plan: the page itself in, the last byte of the models
-// in (the network), their geometry parsed, and every shader compiled with the first frame drawn. Use a private tab for a cold visit. Nothing here
+// scripts/load-time.ts. A third line splits the wait for the plan: the page itself in, the last byte of the models'
+// geometry in (the network), their geometry parsed, and every shader compiled with the first frame drawn. Use a private tab for a cold visit. Nothing here
 // runs unless the flag is set.
 type State = { gate: number; loaded: boolean };
 
@@ -27,7 +27,7 @@ export function timingReadout(state: () => State) {
     const tier = new URLSearchParams(location.search).get('videoMode') === '1' ? 'video' : 'live';
     const mark = (name: string) => performance.getEntriesByName(name)[0]?.startTime;
     const page = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseEnd;
-    const models = res.filter((r) => r.name.includes('/models/')), modelsIn = models.length ? Math.max(...models.map((r) => r.responseEnd)) : undefined;
+    const models = res.filter((r) => /\/models\/.*\.(gltf|bin)$/.test(r.name)), modelsIn = models.length ? Math.max(...models.map((r) => r.responseEnd)) : undefined;
     el.textContent = `${tier} tier  ${(bytes / 1e6).toFixed(1)} MB  ${s(at.all ?? now)}\nplan ${s(at.plan)}  colour ${s(at.colour)}  all ${s(at.all)}`
       + `\npage ${s(page)}  models ${s(modelsIn)}  parsed ${s(mark('geometry'))}  compiled ${s(mark('compiled'))}`;
     (window as unknown as { __timing: object }).__timing = { ...at, page, modelsIn, geometry: mark('geometry'), compiled: mark('compiled'), bytes };
