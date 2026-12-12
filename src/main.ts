@@ -20,6 +20,7 @@ import { makeShafts } from './scene/shafts';
 import { makeStory } from './ui/story';
 import { fallbackShown, showFallback } from './ui/fallback';
 import { fpsMeter } from './ui/fps';
+import { timingReadout } from './ui/timing';
 import { beats, clamp01, COLOUR_FROM, makeRig, ss, T, walkFov, type CameraPose } from './rig';
 import { WalkController, WALK } from './walk/controller';
 import { TIER } from './tier';
@@ -568,3 +569,4 @@ async function boot() {
 }
 boot().then(resolveReady, (e) => console.error(e));
 if (params.get('fps') === '1') fpsMeter(renderer);
+if (params.get('timing') === '1') timingReadout(state);

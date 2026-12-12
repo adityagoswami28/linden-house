@@ -33,6 +33,7 @@ Debug URLs:
 - `?walk=x,y,yaw[,pitch]` stands you at a plan point.
 - `?hud=0` hides the UI.
 - `?t=12` freezes the wind, water and cloud clock at 12 s (`?p=` freezes it too).
+- `?timing=1` shows the seconds from the tap on the link to the plan, to colour and to everything loaded, and the MB downloaded (use a private tab for a cold visit).
 - `?fps=1` shows a small frame-rate readout (fps, median and 95th-percentile frame time, render pixel ratio).
 - `?fallback=1` shows the no-WebGL fallback.
 - `window.__app.state()` reports the camera and render stats.
