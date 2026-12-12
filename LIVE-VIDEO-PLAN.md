@@ -144,8 +144,12 @@ and Playwright WebKit on the M4 Pro found the same wait there: plan 17.7 s again
   `applyMatrix4` and `EdgesGeometry` without the per-vertex calls and string keys; large arrays are no longer
   spread into `push`.
 - After (WebKit, M4 Pro, medians of 3): plan 4.0 s (from 17.7), everything 6.1 s; the builder's sections are now
-  furniture 1,011 ms, garden 540, labels 500. Chrome on the same Mac: plan 1.9 s. The iPhone is the check that
-  counts.
+  furniture 1,011 ms, garden 540, labels 500. Chrome on the same Mac: plan 1.9 s.
+- On Aditya's iPhone (same preview server, home Wi-Fi, private tab): plan 8.7 s (from 25-41 s), colour 10.4 s,
+  everything 18.3 s (from 28-49 s). Of the 8.7 s, 4.5 s is the models' geometry arriving uncompressed from the
+  preview server (Pages gzips it, 7.7 → 4.4 MB) and 3.7 s building and compiling; about 2 s of the builder is left
+  to cut (furniture, garden, labels).
+- `npm run verify` and `npm run verify:live` at e0b6ebf: ALL 9 ROWS PASS on the M4 Pro.
 
 ## To ship
 Aditya looks at the live screenshots side by side with today's and says yes; then merge to `main`, which deploys
