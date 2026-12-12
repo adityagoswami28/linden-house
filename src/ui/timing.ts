@@ -1,7 +1,9 @@
 // ?timing=1: a small load-time readout for timing a visit by hand on a phone. Seconds from the tap on the link
 // (the navigation's start) until the plan is on screen, until the scroll can first go into colour, and until every
 // image is in (the whole story and walking), with the megabytes downloaded so far. The same milestones as
-// scripts/load-time.ts. Use a private tab for a cold visit. Nothing here runs unless the flag is set.
+// scripts/load-time.ts. A second line splits the wait for the plan: the page itself in, the geometry downloaded
+// and parsed, and every shader compiled and the first frame drawn. Use a private tab for a cold visit. Nothing here
+// runs unless the flag is set.
 type State = { gate: number; loaded: boolean };
 
 export function timingReadout(state: () => State) {
@@ -22,7 +24,10 @@ export function timingReadout(state: () => State) {
     // wire size, but Chrome reports 0 for it on the streamed image fetches; on a cold visit the two agree.
     const bytes = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).reduce((a, r) => a + r.encodedBodySize, 0);
     const tier = new URLSearchParams(location.search).get('videoMode') === '1' ? 'video' : 'live';
-    el.textContent = `${tier} tier  ${(bytes / 1e6).toFixed(1)} MB  ${s(at.all ?? now)}\nplan ${s(at.plan)}  colour ${s(at.colour)}  all ${s(at.all)}`;
+    const mark = (name: string) => performance.getEntriesByName(name)[0]?.startTime;
+    const page = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseEnd;
+    el.textContent = `${tier} tier  ${(bytes / 1e6).toFixed(1)} MB  ${s(at.all ?? now)}\nplan ${s(at.plan)}  colour ${s(at.colour)}  all ${s(at.all)}`
+      + `\npage ${s(page)}  geometry ${s(mark('geometry'))}  compiled ${s(mark('compiled'))}`;
     if (at.all === undefined) setTimeout(tick, 100);
   };
   performance.setResourceTimingBufferSize(1000);

@@ -88,6 +88,7 @@ const pixelRatio = () => topView ? 1 : Math.min(devicePixelRatio, prCap || TIER.
 // the models' geometry is needed to build the scene (their maps are not), so the loader shows its progress
 onProgress(geometryManager, (f) => { $('#loader .bar').style.transform = `scaleX(${f})`; });
 const models = topView ? new Map() : await loadModels();
+performance.mark('geometry'); // for ?timing=1
 // Each image is uploaded on arrival, one per idle moment, so they never pile up into one long upload.
 {
   const queue: THREE.Texture[] = [];
@@ -540,6 +541,7 @@ async function boot() {
   if (still) await imagesIn;
   // the plan: one pass uploads every buffer; the colour poses (shadows, lit surfaces) wait for the images
   await warmUp(still ? [0, 0.5, 0.75, 1] : [0]);
+  performance.mark('compiled'); // for ?timing=1
   if (still) { colourReady = true; moveGate(); }
   if (walkParam) {
     const [x, y, yaw, pitch = 0] = walkParam.split(',').map(Number); // ?walk=x,y,yaw[,pitch] in plan metres / degrees
